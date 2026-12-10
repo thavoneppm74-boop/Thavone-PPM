@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authorized system user profile with role and granular module permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["Owner", "Manager", "Staff", "Technician", "Accountant"] },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "permissions", "createdAt", "updatedAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Pre-authorized staff invite keyed by sanitized email ID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Manager", "Staff", "Technician", "Accountant"] },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "active", "permissions", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Shared system configuration such as tariffs, rental rules, or room list.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["tariffs", "rentalRules", "roomConfig", "alertConfig", "hotelProfile"] },
+        "rentRate": { "type": "number" },
+        "waterPrice": { "type": "number" },
+        "electricityPrice": { "type": "number" },
+        "garbageFee": { "type": "number" },
+        "text": { "type": "string", "maxLength": 8000 },
+        "lines": { "type": "array" },
+        "roomList": { "type": "array" },
+        "contractExpiryWarnDays": { "type": "number" },
+        "overdueWarnDays": { "type": "number" },
+        "repairWarnDays": { "type": "number" },
+        "hotelName": { "type": "string", "maxLength": 150 },
+        "tagline": { "type": "string", "maxLength": 500 },
+        "location": { "type": "string", "maxLength": 300 },
+        "phones": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "checkInTime": { "type": "string", "maxLength": 40 },
+        "checkOutTime": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Physical rental room record.",
+      "type": "object",
+      "properties": {
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "roomType": { "type": "string", "maxLength": 80 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "defaultRent": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["room", "roomType", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Equipment checklist item belonging to a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "equipment": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["normal", "problem"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "room", "equipment", "status", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Tenant identity master record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "secondaryPhone": { "type": "string", "maxLength": 40 },
+        "identityNo": { "type": "string", "maxLength": 60 },
+        "emergencyName": { "type": "string", "maxLength": 120 },
+        "emergencyPhone": { "type": "string", "maxLength": 40 },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 500 },
+        "profileImage": { "type": "string", "maxLength": 90000 },
+        "idCardImage": { "type": "string", "maxLength": 90000 },
+        "whatsappOptIn": { "type": "boolean" },
+        "previousTenantId": { "type": "string", "maxLength": 128 },
+        "returningTenant": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Contract": {
+      "title": "Contract",
+      "description": "Lease contract tying a tenant to a room with financial and meter terms.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "secondaryPhone": { "type": "string", "maxLength": 40 },
+        "identityNo": { "type": "string", "maxLength": 60 },
+        "emergencyName": { "type": "string", "maxLength": 120 },
+        "emergencyPhone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 500 },
+        "moveIn": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "durationMonths": { "type": "number" },
+        "moveOut": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "rent": { "type": "number" },
+        "discount": { "type": "number" },
+        "netRent": { "type": "number" },
+        "totalContractRent": { "type": "number" },
+        "waterMeterStart": { "type": "number" },
+        "electricityMeterStart": { "type": "number" },
+        "garbageFee": { "type": "number" },
+        "otherFee": { "type": "number" },
+        "deposit": { "type": "number" },
+        "rentPaymentArrangement": { "type": "string", "enum": ["monthly", "advance"] },
+        "rentPaidStatus": { "type": "string", "enum": ["unpaid", "paid"] },
+        "rentPaidAt": { "type": "string", "maxLength": 10 },
+        "depositPaidStatus": { "type": "string", "enum": ["none", "unpaid", "paid"] },
+        "depositPaidAt": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["active", "ended", "early_terminated", "superseded"] },
+        "endedAt": { "type": "string", "maxLength": 10 },
+        "refundDecision": { "type": "string", "maxLength": 30 },
+        "refundAmount": { "type": "number" },
+        "retainedAmount": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "advanceRemaining": { "type": "number" },
+        "previousContractId": { "type": "string", "maxLength": 128 },
+        "supersededBy": { "type": "string", "maxLength": 128 },
+        "roundNo": { "type": "number" },
+        "contractCode": { "type": "string", "maxLength": 60 },
+        "rentalRulesSnapshot": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "room", "tenantId", "tenantName", "moveIn", "durationMonths", "moveOut", "rent", "netRent", "status", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Monthly/cycle billing document with meter readings and FIFO payment receipts.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "month": { "type": "string", "minLength": 7, "maxLength": 7 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "tenantName": { "type": "string", "maxLength": 150 },
+        "contractId": { "type": "string", "maxLength": 128 },
+        "periodFrom": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "periodTo": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "periodMonths": { "type": "number" },
+        "rentRate": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "rentDue": { "type": "number" },
+        "rentPaid": { "type": "number" },
+        "rentPaidAt": { "type": "string", "maxLength": 10 },
+        "rentExcluded": { "type": "boolean" },
+        "rentExclusionReason": { "type": "string", "maxLength": 200 },
+        "waterBefore": { "type": "number" },
+        "waterAfter": { "type": "number" },
+        "waterRate": { "type": "number" },
+        "waterUsage": { "type": "number" },
+        "waterExtra": { "type": "number" },
+        "waterDue": { "type": "number" },
+        "waterPaid": { "type": "number" },
+        "electricityBefore": { "type": "number" },
+        "electricityAfter": { "type": "number" },
+        "electricityRate": { "type": "number" },
+        "electricityUsage": { "type": "number" },
+        "electricityExtra": { "type": "number" },
+        "electricityDue": { "type": "number" },
+        "electricityPaid": { "type": "number" },
+        "garbageDue": { "type": "number" },
+        "garbagePaid": { "type": "number" },
+        "utilityDue": { "type": "number" },
+        "utilityPaid": { "type": "number" },
+        "otherEnabled": { "type": "boolean" },
+        "otherNote": { "type": "string", "maxLength": 300 },
+        "otherDue": { "type": "number" },
+        "otherPaid": { "type": "number" },
+        "totalDue": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "balance": { "type": "number" },
+        "paymentReceipts": { "type": "array" },
+        "revisionHistory": { "type": "array" },
+        "billStatus": { "type": "string", "enum": ["draft", "issued", "closed"] },
+        "issuedAt": { "type": "string", "maxLength": 10 },
+        "closedAt": { "type": "string", "maxLength": 10 },
+        "finalBill": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "room", "month", "periodFrom", "periodTo", "totalDue", "totalPaid", "balance", "billStatus", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Repair": {
+      "title": "Repair",
+      "description": "Room equipment repair and cost reimbursement record.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "equipment": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "issue": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["reported", "in_progress", "completed"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "reportedAt": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "repairedAt": { "type": "string", "maxLength": 10 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "laborCost": { "type": "number" },
+        "partsCost": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "solution": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "tenantChargeAmount": { "type": "number" },
+        "tenantChargeNote": { "type": "string", "maxLength": 500 },
+        "approvalStatus": { "type": "string", "enum": ["pending_approval", "approved", "paid"] },
+        "ownerPayments": { "type": "array" },
+        "tenantReceipts": { "type": "array" },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "room", "equipment", "issue", "status", "reportedAt", "totalCost", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial income or expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "room": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "expenseScope": { "type": "string", "enum": ["owner_utility", "owner_operating", "tenant_advance", "tenant_reimbursement"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 1000 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "paymentDate": { "type": "string", "maxLength": 10 },
+        "serviceMonth": { "type": "string", "maxLength": 7 },
+        "employeeEmail": { "type": "string", "maxLength": 200 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "baseSalary": { "type": "number" },
+        "bonus": { "type": "number" },
+        "deduction": { "type": "number" },
+        "salaryMonths": { "type": "number" },
+        "allocationList": { "type": "array" },
+        "paymentReceipts": { "type": "array" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "payee": { "type": "string", "maxLength": 120 },
+        "recorder": { "type": "string", "maxLength": 120 },
+        "voidedAt": { "type": "string", "maxLength": 40 },
+        "deleted": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "type", "category", "amount", "paymentStatus", "deleted", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "RoomNotification": {
+      "title": "RoomNotification",
+      "description": "Alert or notice dispatched to a specific room or tenant.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128 },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "tenantName": { "type": "string", "maxLength": 150 },
+        "tenantPhone": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "enum": ["overdue_bill", "bill_issued", "contract_expiry", "repair_update", "general_notice"] },
+        "priority": { "type": "string", "enum": ["normal", "warning", "urgent"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "channel": { "type": "string", "enum": ["in_app", "whatsapp", "print_slip"] },
+        "status": { "type": "string", "enum": ["sent", "acknowledged", "resolved"] },
+        "relatedEntityType": { "type": "string", "maxLength": 40 },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "sentByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sentByName": { "type": "string", "maxLength": 120 },
+        "acknowledgedAt": { "type": "string", "maxLength": 40 },
+        "resolvedAt": { "type": "string", "maxLength": 40 },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["room", "category", "priority", "title", "message", "channel", "status", "sentByUid", "deleted", "createdAt", "updatedAt"]
+    },
+    "PublicCatalog": {
+      "title": "PublicCatalog",
+      "description": "Public non-PII hotel showcase catalog and live room tier vacancy summary.",
+      "type": "object",
+      "properties": {
+        "hotelName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "tagline": { "type": "string", "maxLength": 500 },
+        "location": { "type": "string", "maxLength": 300 },
+        "phones": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "checkInTime": { "type": "string", "maxLength": 40 },
+        "checkOutTime": { "type": "string", "maxLength": 40 },
+        "totalRooms": { "type": "number" },
+        "vacantRooms": { "type": "number" },
+        "tiers": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hotelName", "totalRooms", "vacantRooms", "tiers", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Online guest room reservation request submitted from the public hotel page.",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "roomType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "guestPhone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "guestEmail": { "type": "string", "maxLength": 200 },
+        "checkIn": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "checkOut": { "type": "string", "maxLength": 10 },
+        "nightsOrMonths": { "type": "number" },
+        "stayUnit": { "type": "string", "enum": ["night", "month"] },
+        "guestsCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "checked_in", "cancelled"] },
+        "assignedRoom": { "type": "string", "maxLength": 40 },
+        "linkedContractId": { "type": "string", "maxLength": 128 },
+        "handledByUid": { "type": "string", "maxLength": 128 },
+        "handledByName": { "type": "string", "maxLength": 120 },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingCode", "roomType", "guestName", "guestPhone", "checkIn", "nightsOrMonths", "stayUnit", "status", "deleted", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable activity audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "module", "action", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authorized user profiles, roles, and granular permissions."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Owner-created staff invitations keyed by normalized email."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Setting" },
+      "description": "Shared global tariffs, rental rules, room configurations, and alert thresholds."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Room master directory."
+    },
+    "/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Per-room equipment checklist and problem status."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Tenant identity directory and emergency contact information."
+    },
+    "/contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/Contract" },
+      "description": "Lease contracts linking tenants and rooms."
+    },
+    "/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Monthly/cycle invoices and FIFO payment receipt allocations."
+    },
+    "/repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/Repair" },
+      "description": "Maintenance tickets, owner costs, and tenant charge reimbursements."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "General financial ledger entries and staff payroll."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/RoomNotification" },
+      "description": "Dispatched room alerts, reminders, and announcements."
+    },
+    "/publicCatalog/{catalogId}": {
+      "schema": { "$ref": "#/entities/PublicCatalog" },
+      "description": "Public anonymized hotel showcase summary with live vacant counts and rates."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Public guest reservation submissions reviewed by staff."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit log of operational actions."
+    }
+  }
+}

@@ -1,0 +1,761 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Helpers (Denial-of-Wallet Ordering: Auth -> Static -> DB)
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function str(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+    function nonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+    function num(val) {
+      return val is int || val is float;
+    }
+    function boundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9_-]', '_');
+    }
+    function isBootstrappedOwner() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'thaprovcoor@gmail.com';
+    }
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isActiveStaff() {
+      return isVerified() && userDocExists() && userDoc().active == true;
+    }
+    function isOwner() {
+      return isBootstrappedOwner() || (isActiveStaff() && userDoc().role == 'Owner');
+    }
+    function hasPerm(moduleKey, actionKey) {
+      return isOwner() || (
+        isActiveStaff() &&
+        moduleKey in userDoc().permissions &&
+        userDoc().permissions[moduleKey] is map &&
+        actionKey in userDoc().permissions[moduleKey] &&
+        userDoc().permissions[moduleKey][actionKey] == true
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Strict Keys + Types + Bounds)
+    // ---------------------------------------------------------
+    function isValidPermissionsMap(p) {
+      return p is map && p.keys().hasOnly([
+        'dashboard', 'rooms', 'tenants', 'contracts',
+        'bills', 'repairs', 'finance', 'notifications', 'settings'
+      ]);
+    }
+
+    function isValidUser(d) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && nonEmptyStr(d.email, 200)
+        && nonEmptyStr(d.displayName, 120)
+        && (!('photoUrl' in d) || str(d.photoUrl, 500))
+        && d.role in ['Owner', 'Manager', 'Staff', 'Technician', 'Accountant']
+        && d.active is bool
+        && isValidPermissionsMap(d.permissions)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidInvite(d) {
+      return d.keys().hasAll(['email', 'displayName', 'role', 'active', 'permissions', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['email', 'displayName', 'role', 'active', 'permissions', 'createdByUid', 'createdAt', 'updatedAt'])
+        && nonEmptyStr(d.email, 200)
+        && nonEmptyStr(d.displayName, 120)
+        && d.role in ['Owner', 'Manager', 'Staff', 'Technician', 'Accountant']
+        && d.active is bool
+        && isValidPermissionsMap(d.permissions)
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSetting(d) {
+      return d.keys().hasAll(['kind', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kind', 'rentRate', 'waterPrice', 'electricityPrice', 'garbageFee', 'text', 'lines', 'roomList', 'contractExpiryWarnDays', 'overdueWarnDays', 'repairWarnDays', 'hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.kind in ['tariffs', 'rentalRules', 'roomConfig', 'alertConfig', 'hotelProfile']
+        && (!('rentRate' in d) || num(d.rentRate))
+        && (!('waterPrice' in d) || num(d.waterPrice))
+        && (!('electricityPrice' in d) || num(d.electricityPrice))
+        && (!('garbageFee' in d) || num(d.garbageFee))
+        && (!('text' in d) || str(d.text, 8000))
+        && (!('lines' in d) || (boundedList(d.lines, 100) && (d.lines.size() == 0 || str(d.lines[0], 500))))
+        && (!('roomList' in d) || (boundedList(d.roomList, 200) && (d.roomList.size() == 0 || str(d.roomList[0], 40))))
+        && (!('contractExpiryWarnDays' in d) || num(d.contractExpiryWarnDays))
+        && (!('overdueWarnDays' in d) || num(d.overdueWarnDays))
+        && (!('repairWarnDays' in d) || num(d.repairWarnDays))
+        && (!('hotelName' in d) || str(d.hotelName, 150))
+        && (!('tagline' in d) || str(d.tagline, 500))
+        && (!('location' in d) || str(d.location, 300))
+        && (!('phones' in d) || str(d.phones, 120))
+        && (!('email' in d) || str(d.email, 200))
+        && (!('checkInTime' in d) || str(d.checkInTime, 40))
+        && (!('checkOutTime' in d) || str(d.checkOutTime, 40))
+        && isValidId(d.updatedByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidRoom(d) {
+      return d.keys().hasAll(['room', 'roomType', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['room', 'roomType', 'floor', 'defaultRent', 'notes', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && nonEmptyStr(d.room, 40)
+        && str(d.roomType, 80)
+        && (!('floor' in d) || str(d.floor, 40))
+        && (!('defaultRent' in d) || num(d.defaultRent))
+        && (!('notes' in d) || str(d.notes, 1000))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidEquipment(d) {
+      return d.keys().hasAll(['roomId', 'room', 'equipment', 'status', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['roomId', 'room', 'equipment', 'status', 'notes', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(d.roomId)
+        && nonEmptyStr(d.room, 40)
+        && nonEmptyStr(d.equipment, 120)
+        && d.status in ['normal', 'problem']
+        && (!('notes' in d) || str(d.notes, 1000))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTenant(d) {
+      return d.keys().hasAll(['name', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'phone', 'secondaryPhone', 'identityNo', 'emergencyName', 'emergencyPhone', 'province', 'district', 'village', 'address', 'profileImage', 'idCardImage', 'whatsappOptIn', 'previousTenantId', 'returningTenant', 'notes', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && nonEmptyStr(d.name, 150)
+        && (!('phone' in d) || str(d.phone, 40))
+        && (!('secondaryPhone' in d) || str(d.secondaryPhone, 40))
+        && (!('identityNo' in d) || str(d.identityNo, 60))
+        && (!('emergencyName' in d) || str(d.emergencyName, 120))
+        && (!('emergencyPhone' in d) || str(d.emergencyPhone, 40))
+        && (!('province' in d) || str(d.province, 80))
+        && (!('district' in d) || str(d.district, 80))
+        && (!('village' in d) || str(d.village, 100))
+        && (!('address' in d) || str(d.address, 500))
+        && (!('profileImage' in d) || str(d.profileImage, 90000))
+        && (!('idCardImage' in d) || str(d.idCardImage, 90000))
+        && (!('whatsappOptIn' in d) || d.whatsappOptIn is bool)
+        && (!('previousTenantId' in d) || str(d.previousTenantId, 128))
+        && (!('returningTenant' in d) || d.returningTenant is bool)
+        && (!('notes' in d) || str(d.notes, 1500))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidContractCore(d) {
+      return d.keys().hasAll(['roomId', 'room', 'tenantId', 'tenantName', 'moveIn', 'durationMonths', 'moveOut', 'rent', 'netRent', 'status', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(d.roomId)
+        && nonEmptyStr(d.room, 40)
+        && isValidId(d.tenantId)
+        && nonEmptyStr(d.tenantName, 150)
+        && str(d.moveIn, 10) && d.moveIn.size() == 10
+        && num(d.durationMonths) && d.durationMonths >= 1
+        && str(d.moveOut, 10) && d.moveOut.size() == 10;
+    }
+
+    function isValidContractTenant(d) {
+      return (!('phone' in d) || str(d.phone, 40))
+        && (!('secondaryPhone' in d) || str(d.secondaryPhone, 40))
+        && (!('identityNo' in d) || str(d.identityNo, 60))
+        && (!('emergencyName' in d) || str(d.emergencyName, 120))
+        && (!('emergencyPhone' in d) || str(d.emergencyPhone, 40))
+        && (!('address' in d) || str(d.address, 500));
+    }
+
+    function isValidContractFinance(d) {
+      return num(d.rent)
+        && (!('discount' in d) || num(d.discount))
+        && num(d.netRent)
+        && (!('totalContractRent' in d) || num(d.totalContractRent))
+        && (!('waterMeterStart' in d) || num(d.waterMeterStart))
+        && (!('electricityMeterStart' in d) || num(d.electricityMeterStart))
+        && (!('garbageFee' in d) || num(d.garbageFee))
+        && (!('otherFee' in d) || num(d.otherFee))
+        && (!('deposit' in d) || num(d.deposit));
+    }
+
+    function isValidContractPayments(d) {
+      return (!('rentPaymentArrangement' in d) || d.rentPaymentArrangement in ['monthly', 'advance'])
+        && (!('rentPaidStatus' in d) || d.rentPaidStatus in ['unpaid', 'paid'])
+        && (!('rentPaidAt' in d) || str(d.rentPaidAt, 10))
+        && (!('depositPaidStatus' in d) || d.depositPaidStatus in ['none', 'unpaid', 'paid'])
+        && (!('depositPaidAt' in d) || str(d.depositPaidAt, 10))
+        && (!('advancePaid' in d) || num(d.advancePaid))
+        && (!('advanceRemaining' in d) || num(d.advanceRemaining));
+    }
+
+    function isValidContractMeta(d) {
+      return d.status in ['active', 'ended', 'early_terminated', 'superseded']
+        && (!('endedAt' in d) || str(d.endedAt, 10))
+        && (!('refundDecision' in d) || str(d.refundDecision, 30))
+        && (!('refundAmount' in d) || num(d.refundAmount))
+        && (!('retainedAmount' in d) || num(d.retainedAmount))
+        && (!('previousContractId' in d) || str(d.previousContractId, 128))
+        && (!('supersededBy' in d) || str(d.supersededBy, 128))
+        && (!('roundNo' in d) || num(d.roundNo))
+        && (!('contractCode' in d) || str(d.contractCode, 60))
+        && (!('rentalRulesSnapshot' in d) || (boundedList(d.rentalRulesSnapshot, 100) && (d.rentalRulesSnapshot.size() == 0 || str(d.rentalRulesSnapshot[0], 500))))
+        && (!('notes' in d) || str(d.notes, 1500))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidContract(d) {
+      return d.keys().hasOnly(['roomId', 'room', 'tenantId', 'tenantName', 'phone', 'secondaryPhone', 'identityNo', 'emergencyName', 'emergencyPhone', 'address', 'moveIn', 'durationMonths', 'moveOut', 'rent', 'discount', 'netRent', 'totalContractRent', 'waterMeterStart', 'electricityMeterStart', 'garbageFee', 'otherFee', 'deposit', 'rentPaymentArrangement', 'rentPaidStatus', 'rentPaidAt', 'depositPaidStatus', 'depositPaidAt', 'status', 'endedAt', 'refundDecision', 'refundAmount', 'retainedAmount', 'advancePaid', 'advanceRemaining', 'previousContractId', 'supersededBy', 'roundNo', 'contractCode', 'rentalRulesSnapshot', 'notes', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidContractCore(d)
+        && isValidContractTenant(d)
+        && isValidContractFinance(d)
+        && isValidContractPayments(d)
+        && isValidContractMeta(d);
+    }
+
+    function isValidBill(d) {
+      return d.keys().hasAll(['roomId', 'room', 'month', 'periodFrom', 'periodTo', 'totalDue', 'totalPaid', 'balance', 'billStatus', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['roomId', 'room', 'month', 'tenantId', 'tenantName', 'contractId', 'periodFrom', 'periodTo', 'periodMonths', 'rentRate', 'discountAmount', 'rentDue', 'rentPaid', 'rentPaidAt', 'rentExcluded', 'rentExclusionReason', 'waterBefore', 'waterAfter', 'waterRate', 'waterUsage', 'waterExtra', 'waterDue', 'waterPaid', 'electricityBefore', 'electricityAfter', 'electricityRate', 'electricityUsage', 'electricityExtra', 'electricityDue', 'electricityPaid', 'garbageDue', 'garbagePaid', 'utilityDue', 'utilityPaid', 'otherEnabled', 'otherNote', 'otherDue', 'otherPaid', 'totalDue', 'totalPaid', 'balance', 'paymentReceipts', 'revisionHistory', 'billStatus', 'issuedAt', 'closedAt', 'finalBill', 'notes', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.roomId is string && d.roomId.size() >= 1 && d.roomId.size() <= 128 && d.roomId.matches('^[a-zA-Z0-9_-]+$')
+        && d.room is string && d.room.size() >= 1 && d.room.size() <= 40
+        && d.month is string && d.month.size() == 7
+        && (!('tenantId' in d) || (d.tenantId is string && d.tenantId.size() <= 128))
+        && (!('tenantName' in d) || (d.tenantName is string && d.tenantName.size() <= 150))
+        && (!('contractId' in d) || (d.contractId is string && d.contractId.size() <= 128))
+        && d.periodFrom is string && d.periodFrom.size() == 10
+        && d.periodTo is string && d.periodTo.size() == 10
+        && (!('periodMonths' in d) || d.periodMonths is int || d.periodMonths is float)
+        && (!('rentRate' in d) || d.rentRate is int || d.rentRate is float)
+        && (!('discountAmount' in d) || d.discountAmount is int || d.discountAmount is float)
+        && (!('rentDue' in d) || d.rentDue is int || d.rentDue is float)
+        && (!('rentPaid' in d) || d.rentPaid is int || d.rentPaid is float)
+        && (!('rentPaidAt' in d) || (d.rentPaidAt is string && d.rentPaidAt.size() <= 10))
+        && (!('rentExcluded' in d) || d.rentExcluded is bool)
+        && (!('rentExclusionReason' in d) || (d.rentExclusionReason is string && d.rentExclusionReason.size() <= 200))
+        && (!('waterBefore' in d) || d.waterBefore is int || d.waterBefore is float)
+        && (!('waterAfter' in d) || d.waterAfter is int || d.waterAfter is float)
+        && (!('waterRate' in d) || d.waterRate is int || d.waterRate is float)
+        && (!('waterUsage' in d) || d.waterUsage is int || d.waterUsage is float)
+        && (!('waterExtra' in d) || d.waterExtra is int || d.waterExtra is float)
+        && (!('waterDue' in d) || d.waterDue is int || d.waterDue is float)
+        && (!('waterPaid' in d) || d.waterPaid is int || d.waterPaid is float)
+        && (!('electricityBefore' in d) || d.electricityBefore is int || d.electricityBefore is float)
+        && (!('electricityAfter' in d) || d.electricityAfter is int || d.electricityAfter is float)
+        && (!('electricityRate' in d) || d.electricityRate is int || d.electricityRate is float)
+        && (!('electricityUsage' in d) || d.electricityUsage is int || d.electricityUsage is float)
+        && (!('electricityExtra' in d) || d.electricityExtra is int || d.electricityExtra is float)
+        && (!('electricityDue' in d) || d.electricityDue is int || d.electricityDue is float)
+        && (!('electricityPaid' in d) || d.electricityPaid is int || d.electricityPaid is float)
+        && (!('garbageDue' in d) || d.garbageDue is int || d.garbageDue is float)
+        && (!('garbagePaid' in d) || d.garbagePaid is int || d.garbagePaid is float)
+        && (!('utilityDue' in d) || d.utilityDue is int || d.utilityDue is float)
+        && (!('utilityPaid' in d) || d.utilityPaid is int || d.utilityPaid is float)
+        && (!('otherEnabled' in d) || d.otherEnabled is bool)
+        && (!('otherNote' in d) || (d.otherNote is string && d.otherNote.size() <= 300))
+        && (!('otherDue' in d) || d.otherDue is int || d.otherDue is float)
+        && (!('otherPaid' in d) || d.otherPaid is int || d.otherPaid is float)
+        && (d.totalDue is int || d.totalDue is float)
+        && (d.totalPaid is int || d.totalPaid is float)
+        && (d.balance is int || d.balance is float)
+        && (!('paymentReceipts' in d) || (d.paymentReceipts is list && d.paymentReceipts.size() <= 100 && (d.paymentReceipts.size() == 0 || d.paymentReceipts[0] is map)))
+        && (!('revisionHistory' in d) || (d.revisionHistory is list && d.revisionHistory.size() <= 100 && (d.revisionHistory.size() == 0 || d.revisionHistory[0] is map)))
+        && d.billStatus in ['draft', 'issued', 'closed']
+        && (!('issuedAt' in d) || (d.issuedAt is string && d.issuedAt.size() <= 10))
+        && (!('closedAt' in d) || (d.closedAt is string && d.closedAt.size() <= 10))
+        && (!('finalBill' in d) || d.finalBill is bool)
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 1500))
+        && d.deleted is bool
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 && d.createdByUid.matches('^[a-zA-Z0-9_-]+$')
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidRepair(d) {
+      return d.keys().hasAll(['roomId', 'room', 'equipment', 'issue', 'status', 'reportedAt', 'totalCost', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['roomId', 'room', 'equipment', 'issue', 'status', 'assignedTo', 'reportedAt', 'repairedAt', 'quantity', 'unit', 'laborCost', 'partsCost', 'totalCost', 'solution', 'notes', 'tenantChargeAmount', 'tenantChargeNote', 'approvalStatus', 'ownerPayments', 'tenantReceipts', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(d.roomId)
+        && nonEmptyStr(d.room, 40)
+        && nonEmptyStr(d.equipment, 120)
+        && nonEmptyStr(d.issue, 1000)
+        && d.status in ['reported', 'in_progress', 'completed']
+        && (!('assignedTo' in d) || str(d.assignedTo, 120))
+        && str(d.reportedAt, 10) && d.reportedAt.size() == 10
+        && (!('repairedAt' in d) || str(d.repairedAt, 10))
+        && (!('quantity' in d) || num(d.quantity))
+        && (!('unit' in d) || str(d.unit, 40))
+        && (!('laborCost' in d) || num(d.laborCost))
+        && (!('partsCost' in d) || num(d.partsCost))
+        && num(d.totalCost)
+        && (!('solution' in d) || str(d.solution, 1000))
+        && (!('notes' in d) || str(d.notes, 1000))
+        && (!('tenantChargeAmount' in d) || num(d.tenantChargeAmount))
+        && (!('tenantChargeNote' in d) || str(d.tenantChargeNote, 500))
+        && (!('approvalStatus' in d) || d.approvalStatus in ['pending_approval', 'approved', 'paid'])
+        && (!('ownerPayments' in d) || (boundedList(d.ownerPayments, 100) && (d.ownerPayments.size() == 0 || d.ownerPayments[0] is map)))
+        && (!('tenantReceipts' in d) || (boundedList(d.tenantReceipts, 100) && (d.tenantReceipts.size() == 0 || d.tenantReceipts[0] is map)))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPublicCatalog(d) {
+      return d.keys().hasAll(['hotelName', 'totalRooms', 'vacantRooms', 'tiers', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'totalRooms', 'vacantRooms', 'tiers', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && nonEmptyStr(d.hotelName, 150)
+        && (!('tagline' in d) || str(d.tagline, 500))
+        && (!('location' in d) || str(d.location, 300))
+        && (!('phones' in d) || str(d.phones, 120))
+        && (!('email' in d) || str(d.email, 200))
+        && (!('checkInTime' in d) || str(d.checkInTime, 40))
+        && (!('checkOutTime' in d) || str(d.checkOutTime, 40))
+        && num(d.totalRooms)
+        && num(d.vacantRooms)
+        && boundedList(d.tiers, 20)
+        && (d.tiers.size() == 0 || d.tiers[0] is map)
+        && isValidId(d.updatedByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBooking(d) {
+      return d.keys().hasAll(['bookingCode', 'roomType', 'guestName', 'guestPhone', 'checkIn', 'nightsOrMonths', 'stayUnit', 'status', 'deleted', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['bookingCode', 'roomType', 'guestName', 'guestPhone', 'guestEmail', 'checkIn', 'checkOut', 'nightsOrMonths', 'stayUnit', 'guestsCount', 'notes', 'status', 'assignedRoom', 'linkedContractId', 'handledByUid', 'handledByName', 'deleted', 'createdAt', 'updatedAt'])
+        && nonEmptyStr(d.bookingCode, 40)
+        && nonEmptyStr(d.roomType, 80)
+        && nonEmptyStr(d.guestName, 150)
+        && nonEmptyStr(d.guestPhone, 40)
+        && (!('guestEmail' in d) || str(d.guestEmail, 200))
+        && str(d.checkIn, 10) && d.checkIn.size() == 10
+        && (!('checkOut' in d) || str(d.checkOut, 10))
+        && num(d.nightsOrMonths) && d.nightsOrMonths >= 1 && d.nightsOrMonths <= 365
+        && d.stayUnit in ['night', 'month']
+        && (!('guestsCount' in d) || (num(d.guestsCount) && d.guestsCount >= 1 && d.guestsCount <= 20))
+        && (!('notes' in d) || str(d.notes, 1000))
+        && d.status in ['pending', 'confirmed', 'checked_in', 'cancelled']
+        && (!('assignedRoom' in d) || str(d.assignedRoom, 40))
+        && (!('linkedContractId' in d) || str(d.linkedContractId, 128))
+        && (!('handledByUid' in d) || str(d.handledByUid, 128))
+        && (!('handledByName' in d) || str(d.handledByName, 120))
+        && d.deleted is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(d) {
+      return d.keys().hasAll(['date', 'type', 'category', 'amount', 'paymentStatus', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['date', 'room', 'type', 'expenseScope', 'category', 'amount', 'note', 'paymentStatus', 'paymentDate', 'serviceMonth', 'employeeEmail', 'employeeName', 'baseSalary', 'bonus', 'deduction', 'salaryMonths', 'allocationList', 'paymentReceipts', 'paymentMethod', 'payee', 'recorder', 'voidedAt', 'deleted', 'createdByUid', 'createdAt', 'updatedAt'])
+        && str(d.date, 10) && d.date.size() == 10
+        && (!('room' in d) || str(d.room, 40))
+        && d.type in ['income', 'expense']
+        && (!('expenseScope' in d) || d.expenseScope in ['owner_utility', 'owner_operating', 'tenant_advance', 'tenant_reimbursement'])
+        && nonEmptyStr(d.category, 120)
+        && num(d.amount)
+        && (!('note' in d) || str(d.note, 1000))
+        && d.paymentStatus in ['paid', 'partial', 'unpaid']
+        && (!('paymentDate' in d) || str(d.paymentDate, 10))
+        && (!('serviceMonth' in d) || str(d.serviceMonth, 7))
+        && (!('employeeEmail' in d) || str(d.employeeEmail, 200))
+        && (!('employeeName' in d) || str(d.employeeName, 120))
+        && (!('baseSalary' in d) || num(d.baseSalary))
+        && (!('bonus' in d) || num(d.bonus))
+        && (!('deduction' in d) || num(d.deduction))
+        && (!('salaryMonths' in d) || num(d.salaryMonths))
+        && (!('allocationList' in d) || (boundedList(d.allocationList, 60) && (d.allocationList.size() == 0 || d.allocationList[0] is map)))
+        && (!('paymentReceipts' in d) || (boundedList(d.paymentReceipts, 100) && (d.paymentReceipts.size() == 0 || d.paymentReceipts[0] is map)))
+        && (!('paymentMethod' in d) || str(d.paymentMethod, 40))
+        && (!('payee' in d) || str(d.payee, 120))
+        && (!('recorder' in d) || str(d.recorder, 120))
+        && (!('voidedAt' in d) || str(d.voidedAt, 40))
+        && d.deleted is bool
+        && isValidId(d.createdByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll(['room', 'category', 'priority', 'title', 'message', 'channel', 'status', 'sentByUid', 'deleted', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['roomId', 'room', 'tenantId', 'tenantName', 'tenantPhone', 'category', 'priority', 'title', 'message', 'channel', 'status', 'relatedEntityType', 'relatedEntityId', 'sentByUid', 'sentByName', 'acknowledgedAt', 'resolvedAt', 'deleted', 'createdAt', 'updatedAt'])
+        && (!('roomId' in d) || str(d.roomId, 128))
+        && nonEmptyStr(d.room, 40)
+        && (!('tenantId' in d) || str(d.tenantId, 128))
+        && (!('tenantName' in d) || str(d.tenantName, 150))
+        && (!('tenantPhone' in d) || str(d.tenantPhone, 40))
+        && d.category in ['overdue_bill', 'bill_issued', 'contract_expiry', 'repair_update', 'general_notice']
+        && d.priority in ['normal', 'warning', 'urgent']
+        && nonEmptyStr(d.title, 200)
+        && nonEmptyStr(d.message, 2000)
+        && d.channel in ['in_app', 'whatsapp', 'print_slip']
+        && d.status in ['sent', 'acknowledged', 'resolved']
+        && (!('relatedEntityType' in d) || str(d.relatedEntityType, 40))
+        && (!('relatedEntityId' in d) || str(d.relatedEntityId, 128))
+        && isValidId(d.sentByUid)
+        && (!('sentByName' in d) || str(d.sentByName, 120))
+        && (!('acknowledgedAt' in d) || str(d.acknowledgedAt, 40))
+        && (!('resolvedAt' in d) || str(d.resolvedAt, 40))
+        && d.deleted is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['actorUid', 'module', 'action', 'summary', 'createdAt'])
+        && d.keys().hasOnly(['actorUid', 'actorEmail', 'actorName', 'module', 'action', 'targetId', 'summary', 'createdAt'])
+        && isValidId(d.actorUid)
+        && (!('actorEmail' in d) || str(d.actorEmail, 200))
+        && (!('actorName' in d) || str(d.actorName, 120))
+        && nonEmptyStr(d.module, 60)
+        && nonEmptyStr(d.action, 60)
+        && (!('targetId' in d) || str(d.targetId, 128))
+        && nonEmptyStr(d.summary, 500)
+        && d.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (
+            request.auth.uid == userId &&
+            incoming().uid == request.auth.uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            exists(/databases/$(database)/documents/invites/$(emailKey(request.auth.token.email))) &&
+            get(/databases/$(database)/documents/invites/$(emailKey(request.auth.token.email))).data.active == true &&
+            incoming().role == get(/databases/$(database)/documents/invites/$(emailKey(request.auth.token.email))).data.role &&
+            incoming().active == get(/databases/$(database)/documents/invites/$(emailKey(request.auth.token.email))).data.active &&
+            incoming().permissions == get(/databases/$(database)/documents/invites/$(emailKey(request.auth.token.email))).data.permissions
+          )
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().uid == existing().uid
+        && (
+          isOwner() ||
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isOwner() && userId != request.auth.uid;
+    }
+
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified() && (isOwner() || inviteId == emailKey(request.auth.token.email));
+      allow list: if isOwner();
+      allow create: if isValidId(inviteId) && isOwner() && isValidInvite(incoming())
+        && inviteId == emailKey(incoming().email)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isOwner() && isValidInvite(incoming())
+        && incoming().email == existing().email
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(inviteId) && isOwner();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(settingId) && hasPerm('settings', 'edit') && isValidSetting(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && hasPerm('settings', 'edit') && isValidSetting(incoming())
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isOwner();
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && hasPerm('rooms', 'view');
+      allow list: if hasPerm('rooms', 'view');
+      allow create: if isValidId(roomId) && hasPerm('rooms', 'create') && isValidRoom(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId) && isValidRoom(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (hasPerm('rooms', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['room', 'roomType', 'floor', 'defaultRent', 'notes', 'updatedAt'])) ||
+          (hasPerm('rooms', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(roomId) && hasPerm('rooms', 'delete');
+    }
+
+    match /equipment/{equipmentId} {
+      allow get: if isValidId(equipmentId) && hasPerm('rooms', 'view');
+      allow list: if hasPerm('rooms', 'view');
+      allow create: if isValidId(equipmentId) && (hasPerm('rooms', 'create') || hasPerm('rooms', 'edit')) && isValidEquipment(incoming())
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId))
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(equipmentId) && isValidEquipment(incoming())
+        && incoming().roomId == existing().roomId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          ((hasPerm('rooms', 'edit') || hasPerm('repairs', 'edit')) && incoming().diff(existing()).affectedKeys().hasOnly(['room', 'status', 'notes', 'updatedAt'])) ||
+          (hasPerm('rooms', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(equipmentId) && hasPerm('rooms', 'delete');
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isValidId(tenantId) && hasPerm('tenants', 'view');
+      allow list: if hasPerm('tenants', 'view');
+      allow create: if isValidId(tenantId) && hasPerm('tenants', 'create') && isValidTenant(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tenantId) && isValidTenant(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (hasPerm('tenants', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'secondaryPhone', 'identityNo', 'emergencyName', 'emergencyPhone', 'province', 'district', 'village', 'address', 'profileImage', 'idCardImage', 'whatsappOptIn', 'previousTenantId', 'returningTenant', 'notes', 'updatedAt'])) ||
+          (hasPerm('tenants', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(tenantId) && hasPerm('tenants', 'delete');
+    }
+
+    match /contracts/{contractId} {
+      allow get: if isValidId(contractId) && hasPerm('contracts', 'view');
+      allow list: if hasPerm('contracts', 'view');
+      allow create: if isValidId(contractId) && hasPerm('contracts', 'create') && isValidContract(incoming())
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId))
+        && exists(/databases/$(database)/documents/tenants/$(request.resource.data.tenantId))
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contractId) && isValidContract(incoming())
+        && incoming().roomId == existing().roomId
+        && incoming().tenantId == existing().tenantId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (
+            existing().status == 'active' &&
+            (
+              (hasPerm('contracts', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'secondaryPhone', 'identityNo', 'emergencyName', 'emergencyPhone', 'address', 'moveIn', 'durationMonths', 'moveOut', 'rent', 'discount', 'netRent', 'totalContractRent', 'waterMeterStart', 'electricityMeterStart', 'garbageFee', 'otherFee', 'deposit', 'rentPaymentArrangement', 'rentPaidStatus', 'rentPaidAt', 'depositPaidStatus', 'depositPaidAt', 'advancePaid', 'advanceRemaining', 'notes', 'updatedAt'])) ||
+              (hasPerm('contracts', 'approve') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt', 'refundDecision', 'refundAmount', 'retainedAmount', 'supersededBy', 'advanceRemaining', 'updatedAt']))
+            )
+          ) ||
+          (hasPerm('contracts', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(contractId) && hasPerm('contracts', 'delete');
+    }
+
+    match /bills/{billId} {
+      allow get: if isValidId(billId) && hasPerm('bills', 'view');
+      allow list: if hasPerm('bills', 'view');
+      allow create: if isValidId(billId)
+        && isVerified()
+        && isValidBill(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && hasPerm('bills', 'create')
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId));
+      allow update: if isValidId(billId) && isVerified() && isValidBill(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner()
+            && (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt)
+          ) ||
+          (
+            incoming().roomId == existing().roomId
+            && incoming().createdByUid == existing().createdByUid
+            && incoming().createdAt == existing().createdAt
+            && existing().billStatus != 'closed'
+            && (
+              (hasPerm('bills', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['month', 'tenantId', 'tenantName', 'contractId', 'periodFrom', 'periodTo', 'periodMonths', 'rentRate', 'discountAmount', 'rentDue', 'rentExcluded', 'rentExclusionReason', 'waterBefore', 'waterAfter', 'waterRate', 'waterUsage', 'waterExtra', 'waterDue', 'electricityBefore', 'electricityAfter', 'electricityRate', 'electricityUsage', 'electricityExtra', 'electricityDue', 'garbageDue', 'utilityDue', 'otherEnabled', 'otherNote', 'otherDue', 'totalDue', 'balance', 'revisionHistory', 'finalBill', 'notes', 'updatedAt'])) ||
+              (hasPerm('bills', 'approve') && incoming().diff(existing()).affectedKeys().hasOnly(['billStatus', 'issuedAt', 'closedAt', 'rentPaid', 'rentPaidAt', 'waterPaid', 'electricityPaid', 'garbagePaid', 'utilityPaid', 'otherPaid', 'totalPaid', 'balance', 'paymentReceipts', 'revisionHistory', 'updatedAt'])) ||
+              (hasPerm('bills', 'edit') && hasPerm('bills', 'approve') && incoming().diff(existing()).affectedKeys().hasOnly(['month', 'tenantId', 'tenantName', 'contractId', 'periodFrom', 'periodTo', 'periodMonths', 'rentRate', 'discountAmount', 'rentDue', 'rentPaid', 'rentPaidAt', 'rentExcluded', 'rentExclusionReason', 'waterBefore', 'waterAfter', 'waterRate', 'waterUsage', 'waterExtra', 'waterDue', 'waterPaid', 'electricityBefore', 'electricityAfter', 'electricityRate', 'electricityUsage', 'electricityExtra', 'electricityDue', 'electricityPaid', 'garbageDue', 'garbagePaid', 'utilityDue', 'utilityPaid', 'otherEnabled', 'otherNote', 'otherDue', 'otherPaid', 'totalDue', 'totalPaid', 'balance', 'paymentReceipts', 'revisionHistory', 'billStatus', 'issuedAt', 'closedAt', 'finalBill', 'notes', 'updatedAt']))
+            )
+          ) ||
+          (
+            incoming().roomId == existing().roomId
+            && incoming().createdByUid == existing().createdByUid
+            && incoming().createdAt == existing().createdAt
+            && hasPerm('bills', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(billId) && hasPerm('bills', 'delete');
+    }
+
+    match /repairs/{repairId} {
+      allow get: if isValidId(repairId) && hasPerm('repairs', 'view');
+      allow list: if hasPerm('repairs', 'view');
+      allow create: if isValidId(repairId) && hasPerm('repairs', 'create') && isValidRepair(incoming())
+        && (incoming().roomId == 'COMMON' || exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)))
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(repairId) && isValidRepair(incoming())
+        && incoming().roomId == existing().roomId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (hasPerm('repairs', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['equipment', 'issue', 'status', 'assignedTo', 'repairedAt', 'quantity', 'unit', 'laborCost', 'partsCost', 'totalCost', 'solution', 'notes', 'tenantChargeAmount', 'tenantChargeNote', 'approvalStatus', 'ownerPayments', 'tenantReceipts', 'updatedAt'])) ||
+          ((hasPerm('repairs', 'approve') || hasPerm('finance', 'approve')) && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'ownerPayments', 'tenantReceipts', 'status', 'repairedAt', 'updatedAt'])) ||
+          (hasPerm('repairs', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(repairId) && hasPerm('repairs', 'delete');
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && hasPerm('finance', 'view');
+      allow list: if hasPerm('finance', 'view');
+      allow create: if isValidId(transactionId) && hasPerm('finance', 'create') && isValidTransaction(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(transactionId) && isValidTransaction(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (hasPerm('finance', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'room', 'type', 'expenseScope', 'category', 'amount', 'note', 'paymentStatus', 'paymentDate', 'serviceMonth', 'employeeEmail', 'employeeName', 'baseSalary', 'bonus', 'deduction', 'salaryMonths', 'allocationList', 'paymentReceipts', 'paymentMethod', 'payee', 'recorder', 'voidedAt', 'updatedAt'])) ||
+          (hasPerm('finance', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(transactionId) && hasPerm('finance', 'delete');
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && hasPerm('notifications', 'view');
+      allow list: if hasPerm('notifications', 'view');
+      allow create: if isValidId(notificationId) && hasPerm('notifications', 'create') && isValidNotification(incoming())
+        && incoming().sentByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().sentByUid == existing().sentByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          (hasPerm('notifications', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedAt', 'resolvedAt', 'title', 'message', 'priority', 'updatedAt'])) ||
+          (hasPerm('notifications', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(notificationId) && hasPerm('notifications', 'delete');
+    }
+
+    match /publicCatalog/{catalogId} {
+      allow get: if isValidId(catalogId);
+      allow create: if isValidId(catalogId)
+        && (hasPerm('rooms', 'edit') || hasPerm('settings', 'edit'))
+        && isValidPublicCatalog(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(catalogId)
+        && (hasPerm('rooms', 'edit') || hasPerm('settings', 'edit'))
+        && isValidPublicCatalog(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(catalogId) && isOwner();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && hasPerm('contracts', 'view');
+      allow list: if hasPerm('contracts', 'view');
+      allow create: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().status == 'pending'
+        && incoming().deleted == false
+        && (!('assignedRoom' in incoming()) || incoming().assignedRoom == '')
+        && (!('linkedContractId' in incoming()) || incoming().linkedContractId == '')
+        && (!('handledByUid' in incoming()) || incoming().handledByUid == '')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner() ||
+          ((hasPerm('contracts', 'edit') || hasPerm('contracts', 'create')) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedRoom', 'linkedContractId', 'handledByUid', 'handledByName', 'notes', 'updatedAt'])) ||
+          (hasPerm('contracts', 'delete') && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']))
+        );
+      allow delete: if isValidId(bookingId) && hasPerm('contracts', 'delete');
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(logId) && isActiveStaff() && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

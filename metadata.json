@@ -1,0 +1,8 @@
+{
+  "name": "ລະບົບບໍລິຫານຈັດການຫ້ອງເຊົ່າ (Room Rental Pro)",
+  "description": "ລະບົບບໍລິຫານຈັດການຫ້ອງເຊົ່າຄົບວົງຈອນ ພ້ອມການຄຸ້ມຄອງສິດຜູ້ໃຊ້, ບິນ-ສັນຍາ-ສ້ອມແປງ-ການເງິນ ແລະ ລະບົບແຈ້ງເຕືອນຫ້ອງອັດຕະໂນມັດ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
