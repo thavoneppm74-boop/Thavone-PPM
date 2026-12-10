@@ -15,6 +15,8 @@ import { DraggableModal } from './DraggableModal';
 export function PrintModal() {
   const { printDoc, setPrintDoc, hotelProfile } = useRental();
   if (!printDoc) return null;
+  const brandTitle = (hotelProfile.brandName || 'Rooms Rental Manage').trim() || 'Rooms Rental Manage';
+  const brandLogo = (hotelProfile.logoUrl || '').trim();
 
   const handlePrint = () => {
     window.print();
@@ -43,9 +45,23 @@ export function PrintModal() {
       }
     >
       <div className="mb-4 pb-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-        <div>
-          <p className="text-sm font-extrabold text-slate-900">{hotelProfile.hotelName}</p>
-          {hotelProfile.location && <p>{hotelProfile.location}</p>}
+        <div className="flex items-center gap-3">
+          {brandLogo && (
+            <img
+              src={brandLogo}
+              alt={brandTitle}
+              className="w-10 h-10 rounded-lg border border-slate-200 object-cover shrink-0"
+            />
+          )}
+          <div>
+            <p className="text-sm font-extrabold text-slate-900">
+              {brandTitle}{' '}
+              {hotelProfile.hotelName && hotelProfile.hotelName !== brandTitle && (
+                <span className="font-semibold text-teal-800">· {hotelProfile.hotelName}</span>
+              )}
+            </p>
+            {hotelProfile.location && <p>{hotelProfile.location}</p>}
+          </div>
         </div>
         <div className="text-right font-mono-num">
           {hotelProfile.phones && <p>ໂທ: {hotelProfile.phones}</p>}
@@ -55,7 +71,9 @@ export function PrintModal() {
       {printDoc.kind === 'invoice' && <PrintableBill bill={printDoc.payload as unknown as BillRecord} />}
       {printDoc.kind === 'contract' && <PrintableContract contract={printDoc.payload as unknown as ContractRecord} />}
       {printDoc.kind === 'repair' && <PrintableRepair repair={printDoc.payload as unknown as RepairRecord} />}
-      {printDoc.kind === 'notice' && <PrintableNotice notice={printDoc.payload as unknown as RoomNotificationRecord} />}
+      {printDoc.kind === 'notice' && (
+        <PrintableNotice notice={printDoc.payload as unknown as RoomNotificationRecord} brandTitle={brandTitle} />
+      )}
       {printDoc.kind === 'room' && <PrintableRoom payload={printDoc.payload} />}
       {printDoc.kind === 'owner_expenses' && <PrintableOwnerExpenses payload={printDoc.payload} />}
     </DraggableModal>
@@ -366,7 +384,7 @@ function PrintableRepair({ repair }: { repair: RepairRecord }) {
   );
 }
 
-function PrintableNotice({ notice }: { notice: RoomNotificationRecord }) {
+function PrintableNotice({ notice, brandTitle }: { notice: RoomNotificationRecord; brandTitle: string }) {
   return (
     <div className="space-y-5 text-sm border-2 border-slate-300 rounded-xl p-6">
       <div className="flex items-start justify-between border-b border-slate-300 pb-4">
@@ -389,7 +407,7 @@ function PrintableNotice({ notice }: { notice: RoomNotificationRecord }) {
 
       <div className="flex justify-between text-xs text-slate-500 pt-4 border-t border-slate-200">
         <span>ສົ່ງໂດຍ: {notice.sentByName || 'ຜູ້ດູແລລະບົບ'}</span>
-        <span>ຫ້ອງການບໍລິຫານຫ້ອງເຊົ່າ</span>
+        <span>{brandTitle}</span>
       </div>
     </div>
   );

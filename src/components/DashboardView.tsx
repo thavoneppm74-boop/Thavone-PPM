@@ -21,6 +21,8 @@ import {
   formatPhoneLao,
   getContractPaymentStatusInfo,
   getContractRoundProgress,
+  monthEndDate,
+  monthNow,
   normalizeRoomKey,
   resolveContractPricing,
   todayIso,
@@ -44,6 +46,7 @@ export function DashboardView() {
     rangeToDate,
     rangeFromMonth,
     rangeToMonth,
+    setDateRange,
     setActiveView,
     openNotificationComposer,
     seedSampleData,
@@ -294,14 +297,43 @@ export function DashboardView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">ພາບລວມການບໍລິຫານຫ້ອງເຊົ່າ</h1>
+          <h1 className="text-xl font-extrabold text-slate-900">ພາບລວມ &amp; ລາຍງານ</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             ສະຫຼຸບຂໍ້ມູນຊ່ວງວັນທີ{' '}
             <span className="font-mono-num">{formatDateLao(rangeFromDate)}</span> –{' '}
             <span className="font-mono-num">{formatDateLao(rangeToDate)}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+            <span className="text-slate-500 font-medium hidden sm:inline">ຊ່ວງວັນທີ:</span>
+            <input
+              type="date"
+              value={rangeFromDate}
+              onChange={(e) => e.target.value && setDateRange(e.target.value, rangeToDate)}
+              className="bg-transparent font-mono-num text-slate-800 focus:outline-none text-xs"
+              title="ວັນທີເລີ່ມຕົ້ນ"
+            />
+            <span className="text-slate-400">–</span>
+            <input
+              type="date"
+              value={rangeToDate}
+              onChange={(e) => e.target.value && setDateRange(rangeFromDate, e.target.value)}
+              className="bg-transparent font-mono-num text-slate-800 focus:outline-none text-xs"
+              title="ວັນທີສິ້ນສຸດ"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const m = monthNow();
+                setDateRange(`${m}-01`, monthEndDate(m));
+              }}
+              className="ml-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
+              title="ຕັ້ງເປັນເດືອນປັດຈຸບັນ"
+            >
+              ເດືອນນີ້
+            </button>
+          </div>
           {hasPerm('notifications', 'create') && (
             <button
               type="button"
@@ -310,16 +342,6 @@ export function DashboardView() {
             >
               <Bell className="w-3.5 h-3.5" />
               ສົ່ງແຈ້ງເຕືອນຫາຫ້ອງ
-            </button>
-          )}
-          {hasPerm('bills', 'create') && (
-            <button
-              type="button"
-              onClick={() => setActiveView('bills')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              ຈັດການບິນ
             </button>
           )}
         </div>

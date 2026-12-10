@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'Thavone Grand Hotel | Rooms Rental',
-          short_name: 'Thavone',
-          description: 'ລະບົບບໍລິຫານຈັດການຫ້ອງເຊົ່າ ແລະ ໜ້າຈອງຫ້ອງພັກອອນລາຍ ໂຮງແຮມ ຖາວອນ ແກລນ.',
+          name: 'Rooms Rental Manage',
+          short_name: 'Rooms Manage',
+          description: 'Rooms Rental Manage - ລະບົບບໍລິຫານຈັດການຫ້ອງເຊົ່າ, ສັນຍາ, ບິນຄ່າເຊົ່າ-ນ້ຳ-ໄຟ ແລະ ການຈອງອອນລາຍ.',
           theme_color: '#0f766e',
           background_color: '#f8fafc',
           display: 'standalone',
@@ -45,6 +45,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/__/, /^\/api/],

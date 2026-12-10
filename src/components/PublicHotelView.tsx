@@ -57,6 +57,7 @@ export function PublicHotelView() {
     setAppSurface,
     publicCatalog,
     hotelProfile,
+    brandHydrated,
     rooms,
     contracts,
     tariffs,
@@ -66,10 +67,15 @@ export function PublicHotelView() {
 
   const hotelInfo = useMemo(() => {
     const source = accessStatus === 'ready' ? hotelProfile : publicCatalog || hotelProfile;
+    const brandName =
+      (source?.brandName || THAVONE_HOTEL_INFO.managementBrand).trim() || THAVONE_HOTEL_INFO.managementBrand;
+    const logoUrl = (source?.logoUrl || '').trim();
     const phones = (source?.phones || THAVONE_HOTEL_INFO.phones).trim();
     const links = deriveHotelContactLinks(phones, THAVONE_HOTEL_INFO.primaryPhoneTel, THAVONE_HOTEL_INFO.whatsappNumber);
     return {
-      hotelName: source?.hotelName || THAVONE_HOTEL_INFO.hotelName,
+      brandName,
+      logoUrl,
+      hotelName: source?.hotelName || (brandHydrated ? THAVONE_HOTEL_INFO.hotelName : brandName),
       tagline: source?.tagline || THAVONE_HOTEL_INFO.tagline,
       location: source?.location || THAVONE_HOTEL_INFO.location,
       phones,
@@ -79,7 +85,7 @@ export function PublicHotelView() {
       primaryPhoneTel: links.primaryPhoneTel,
       whatsappNumber: links.whatsappNumber,
     };
-  }, [accessStatus, hotelProfile, publicCatalog]);
+  }, [accessStatus, hotelProfile, publicCatalog, brandHydrated]);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedTier, setSelectedTier] = useState(ROOM_CATEGORY_SPECS[0].key);
@@ -246,9 +252,17 @@ export function PublicHotelView() {
             onClick={() => scrollToSection('hero')}
             className="flex items-center gap-3 min-w-0 shrink-0 cursor-pointer text-left"
           >
-            <div className="w-9 h-9 rounded-lg bg-teal-800 text-white flex items-center justify-center shrink-0">
-              <Building2 className="w-5 h-5" />
-            </div>
+            {hotelInfo.logoUrl ? (
+              <img
+                src={hotelInfo.logoUrl}
+                alt={hotelInfo.hotelName}
+                className="w-9 h-9 rounded-lg border border-stone-200 object-cover shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-lg bg-teal-800 text-white flex items-center justify-center shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+            )}
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-stone-900 whitespace-nowrap">
                 {hotelInfo.hotelName}
@@ -790,7 +804,8 @@ export function PublicHotelView() {
               ເຂົ້າໜ້າຈັດການ (ສຳລັບພະນັກງານ)
             </button>
             <p className="text-[11px] text-stone-500">
-              {THAVONE_HOTEL_INFO.managementBrand} · {hotelInfo.hotelName}
+              {hotelInfo.brandName}
+              {hotelInfo.hotelName && hotelInfo.hotelName !== hotelInfo.brandName ? ` · ${hotelInfo.hotelName}` : ''}
             </p>
           </div>
         </div>

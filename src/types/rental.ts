@@ -35,6 +35,7 @@ export interface StaffInvite {
   id: string;
   email: string;
   displayName: string;
+  photoUrl?: string;
   role: RoleName;
   active: boolean;
   permissions: PermissionMatrix;
@@ -418,6 +419,8 @@ export interface PublicRoomTierSummary {
 export interface HotelProfileSetting {
   id: string;
   kind: 'hotelProfile';
+  brandName?: string;
+  logoUrl?: string;
   hotelName: string;
   tagline: string;
   location: string;
@@ -430,6 +433,8 @@ export interface HotelProfileSetting {
 
 export interface PublicHotelCatalog {
   id: string;
+  brandName?: string;
+  logoUrl?: string;
   hotelName: string;
   tagline: string;
   location: string;

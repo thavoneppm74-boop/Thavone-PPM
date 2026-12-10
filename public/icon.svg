@@ -2,29 +2,34 @@
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0f766e" />
-      <stop offset="100%" stop-color="#115e59" />
+      <stop offset="100%" stop-color="#005b52" />
     </linearGradient>
     <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fcd34d" />
-      <stop offset="100%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#f59e0b" />
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="96" fill="url(#bgGrad)" />
-  <rect x="28" y="28" width="456" height="456" rx="76" fill="none" stroke="url(#goldGrad)" stroke-width="6" stroke-opacity="0.65" />
-  <!-- Architectural hotel silhouette -->
-  <path d="M132 392V188c0-10 8-18 18-18h52v-44c0-10 8-18 18-18h72c10 0 18 8 18 18v44h52c10 0 18 8 18 18v204H132z" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-width="14" stroke-linejoin="round" />
-  <!-- Crown / Roof Accent -->
-  <path d="M202 126h108" stroke="url(#goldGrad)" stroke-width="14" stroke-linecap="round" />
-  <circle cx="256" cy="92" r="14" fill="url(#goldGrad)" />
-  <!-- Hotel Windows -->
-  <rect x="172" y="210" width="32" height="36" rx="6" fill="#ffffff" />
-  <rect x="240" y="160" width="32" height="36" rx="6" fill="url(#goldGrad)" />
-  <rect x="308" y="210" width="32" height="36" rx="6" fill="#ffffff" />
-  <rect x="172" y="272" width="32" height="36" rx="6" fill="#ffffff" />
-  <rect x="240" y="220" width="32" height="36" rx="6" fill="#ffffff" />
-  <rect x="308" y="272" width="32" height="36" rx="6" fill="#ffffff" />
-  <!-- Grand Entrance Arch -->
-  <path d="M226 392v-76c0-16.569 13.431-30 30-30s30 13.431 30 30v76h-60z" fill="url(#goldGrad)" />
-  <!-- Ground Baseline -->
-  <path d="M104 392h304" stroke="#ffffff" stroke-width="14" stroke-linecap="round" />
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="none" stroke="url(#goldGrad)" stroke-width="6" stroke-opacity="0.45" />
+  <!-- House / Rental Room Frame -->
+  <path d="M92 214L256 96l164 118v196H92V214z" fill="none" stroke="#ffffff" stroke-width="24" stroke-linejoin="round" stroke-linecap="round" />
+  <!-- Roof Overhang -->
+  <path d="M72 224L256 92l184 132" fill="none" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round" />
+  <!-- Key Emblem -->
+  <g transform="translate(186, 166)">
+    <circle cx="30" cy="30" r="24" fill="url(#goldGrad)" />
+    <circle cx="26" cy="30" r="8" fill="#005b52" />
+    <path d="M50 22h88l12 10-12 10H50z" fill="url(#goldGrad)" />
+    <rect x="96" y="40" width="12" height="14" rx="2" fill="url(#goldGrad)" />
+    <rect x="116" y="40" width="12" height="10" rx="2" fill="url(#goldGrad)" />
+  </g>
+  <!-- Open Room Doorway -->
+  <rect x="196" y="264" width="120" height="146" rx="8" fill="#004d45" stroke="url(#goldGrad)" stroke-width="10" />
+  <path d="M286 268l42-14v150l-42 6z" fill="#00685e" stroke="url(#goldGrad)" stroke-width="8" stroke-linejoin="round" />
+  <!-- Bed Inside Room -->
+  <rect x="218" y="328" width="56" height="24" rx="6" fill="url(#goldGrad)" />
+  <rect x="214" y="352" width="64" height="22" rx="4" fill="url(#goldGrad)" />
+  <rect x="216" y="374" width="10" height="14" rx="2" fill="url(#goldGrad)" />
+  <rect x="266" y="374" width="10" height="14" rx="2" fill="url(#goldGrad)" />
+  <rect x="228" y="334" width="36" height="10" rx="3" fill="#004d45" />
 </svg>

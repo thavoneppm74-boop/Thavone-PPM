@@ -78,7 +78,7 @@ export const LAOS_DISTRICTS: Record<string, string[]> = {
 };
 
 export const MODULE_LABELS: { key: ModuleKey; label: string }[] = [
-  { key: 'dashboard', label: 'ພາບລວມ (Dashboard)' },
+  { key: 'dashboard', label: 'ພາບລວມ & ລາຍງານ' },
   { key: 'rooms', label: 'ຫ້ອງ & ອຸປະກອນ' },
   { key: 'tenants', label: 'ຂໍ້ມູນຜູ້ເຊົ່າ' },
   { key: 'contracts', label: 'ສັນຍາເຊົ່າ' },
@@ -224,7 +224,7 @@ export const PUBLIC_CATALOG_DOC_ID = 'thavone_grand';
 export const THAVONE_HOTEL_INFO = {
   hotelName: 'ໂຮງແຮມ ຖາວອນ ແກລນ',
   englishName: 'Thavone Grand Hotel & Serviced Apartments',
-  managementBrand: 'Rooms Rental Management',
+  managementBrand: 'Rooms Rental Manage',
   tagline:
     'ບ່ອນພັກອາໄສທີ່ອົບອຸ່ນ ສະອາດ ແລະ ປອດໄພ ໃຈກາງເມືອງໄຊ ແຂວງອຸດົມໄຊ. ຮອງຮັບທັງການພັກລາຍວັນ ແລະ ການເຊົ່າຢູ່ອາໄສລາຍເດືອນ ພ້ອມການບໍລິການທີ່ເປັນກັນເອງ.',
   location: 'ບ້ານນາຫວານນ້ອຍ, ເມືອງໄຊ, ແຂວງອຸດົມໄຊ, ສປປ ລາວ (ຕີນວັດພູທາດ)',

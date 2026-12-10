@@ -83,7 +83,7 @@ service cloud.firestore {
         && isValidId(d.uid)
         && nonEmptyStr(d.email, 200)
         && nonEmptyStr(d.displayName, 120)
-        && (!('photoUrl' in d) || str(d.photoUrl, 500))
+        && (!('photoUrl' in d) || str(d.photoUrl, 90000))
         && d.role in ['Owner', 'Manager', 'Staff', 'Technician', 'Accountant']
         && d.active is bool
         && isValidPermissionsMap(d.permissions)
@@ -93,9 +93,10 @@ service cloud.firestore {
 
     function isValidInvite(d) {
       return d.keys().hasAll(['email', 'displayName', 'role', 'active', 'permissions', 'createdByUid', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['email', 'displayName', 'role', 'active', 'permissions', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['email', 'displayName', 'photoUrl', 'role', 'active', 'permissions', 'createdByUid', 'createdAt', 'updatedAt'])
         && nonEmptyStr(d.email, 200)
         && nonEmptyStr(d.displayName, 120)
+        && (!('photoUrl' in d) || str(d.photoUrl, 90000))
         && d.role in ['Owner', 'Manager', 'Staff', 'Technician', 'Accountant']
         && d.active is bool
         && isValidPermissionsMap(d.permissions)
@@ -106,7 +107,7 @@ service cloud.firestore {
 
     function isValidSetting(d) {
       return d.keys().hasAll(['kind', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['kind', 'rentRate', 'waterPrice', 'electricityPrice', 'garbageFee', 'text', 'lines', 'roomList', 'contractExpiryWarnDays', 'overdueWarnDays', 'repairWarnDays', 'hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kind', 'rentRate', 'waterPrice', 'electricityPrice', 'garbageFee', 'text', 'lines', 'roomList', 'contractExpiryWarnDays', 'overdueWarnDays', 'repairWarnDays', 'brandName', 'logoUrl', 'hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'updatedByUid', 'createdAt', 'updatedAt'])
         && d.kind in ['tariffs', 'rentalRules', 'roomConfig', 'alertConfig', 'hotelProfile']
         && (!('rentRate' in d) || num(d.rentRate))
         && (!('waterPrice' in d) || num(d.waterPrice))
@@ -118,6 +119,8 @@ service cloud.firestore {
         && (!('contractExpiryWarnDays' in d) || num(d.contractExpiryWarnDays))
         && (!('overdueWarnDays' in d) || num(d.overdueWarnDays))
         && (!('repairWarnDays' in d) || num(d.repairWarnDays))
+        && (!('brandName' in d) || str(d.brandName, 120))
+        && (!('logoUrl' in d) || str(d.logoUrl, 90000))
         && (!('hotelName' in d) || str(d.hotelName, 150))
         && (!('tagline' in d) || str(d.tagline, 500))
         && (!('location' in d) || str(d.location, 300))
@@ -340,7 +343,9 @@ service cloud.firestore {
 
     function isValidPublicCatalog(d) {
       return d.keys().hasAll(['hotelName', 'totalRooms', 'vacantRooms', 'tiers', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'totalRooms', 'vacantRooms', 'tiers', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['brandName', 'logoUrl', 'hotelName', 'tagline', 'location', 'phones', 'email', 'checkInTime', 'checkOutTime', 'totalRooms', 'vacantRooms', 'tiers', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && (!('brandName' in d) || str(d.brandName, 120))
+        && (!('logoUrl' in d) || str(d.logoUrl, 90000))
         && nonEmptyStr(d.hotelName, 150)
         && (!('tagline' in d) || str(d.tagline, 500))
         && (!('location' in d) || str(d.location, 300))

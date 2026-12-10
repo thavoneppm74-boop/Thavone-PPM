@@ -74,7 +74,7 @@ const COLLECTION_ALLOWED_KEYS: Record<string, Set<string>> = {
   settings: new Set([
     'kind', 'rentRate', 'waterPrice', 'electricityPrice', 'garbageFee',
     'text', 'lines', 'roomList', 'contractExpiryWarnDays', 'overdueWarnDays',
-    'repairWarnDays', 'hotelName', 'tagline', 'location', 'phones', 'email',
+    'repairWarnDays', 'brandName', 'logoUrl', 'hotelName', 'tagline', 'location', 'phones', 'email',
     'checkInTime', 'checkOutTime', 'updatedByUid', 'createdAt', 'updatedAt',
   ]),
   rooms: new Set([
@@ -149,6 +149,29 @@ function pickAllowedKeys(colName: string, obj: Record<string, unknown>): Record<
     }
   }
   return out;
+}
+
+const CACHED_HOTEL_PROFILE_KEY = 'rrm_cached_hotel_profile_v1';
+const CACHED_PUBLIC_CATALOG_KEY = 'rrm_cached_public_catalog_v1';
+
+function readCachedJson<T>(key: string): T | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedJson(key: string, value: unknown): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
 }
 
 export interface NotificationDraftPreset {
@@ -252,6 +275,7 @@ interface RentalContextValue {
   rentalRules: RentalRulesSetting;
   alertConfig: AlertConfigSetting;
   hotelProfile: HotelProfileSetting;
+  brandHydrated: boolean;
   loadedSettingIds: string[];
   systemAlerts: SystemAlert[];
 
@@ -339,7 +363,9 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [notifications, setNotifications] = useState<RoomNotificationRecord[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
-  const [publicCatalog, setPublicCatalog] = useState<PublicHotelCatalog | null>(null);
+  const [publicCatalog, setPublicCatalog] = useState<PublicHotelCatalog | null>(() =>
+    readCachedJson<PublicHotelCatalog>(CACHED_PUBLIC_CATALOG_KEY),
+  );
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [invitesList, setInvitesList] = useState<StaffInvite[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
@@ -358,17 +384,50 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
     overdueWarnDays: 3,
     repairWarnDays: 3,
   });
-  const [hotelProfile, setHotelProfile] = useState<HotelProfileSetting>({
-    id: 'hotelProfile',
-    kind: 'hotelProfile',
-    hotelName: THAVONE_HOTEL_INFO.hotelName,
-    tagline: THAVONE_HOTEL_INFO.tagline,
-    location: THAVONE_HOTEL_INFO.location,
-    phones: THAVONE_HOTEL_INFO.phones,
-    email: THAVONE_HOTEL_INFO.email,
-    checkInTime: THAVONE_HOTEL_INFO.checkInTime,
-    checkOutTime: THAVONE_HOTEL_INFO.checkOutTime,
+  const [hotelProfile, setHotelProfile] = useState<HotelProfileSetting>(() => {
+    const cachedProfile = readCachedJson<HotelProfileSetting>(CACHED_HOTEL_PROFILE_KEY);
+    const cachedCatalog = readCachedJson<PublicHotelCatalog>(CACHED_PUBLIC_CATALOG_KEY);
+    if (cachedProfile) {
+      return {
+        ...cachedProfile,
+        id: 'hotelProfile',
+        kind: 'hotelProfile',
+        brandName: cachedProfile.brandName || THAVONE_HOTEL_INFO.managementBrand,
+        logoUrl: cachedProfile.logoUrl || '',
+      };
+    }
+    if (cachedCatalog) {
+      return {
+        id: 'hotelProfile',
+        kind: 'hotelProfile',
+        brandName: cachedCatalog.brandName || THAVONE_HOTEL_INFO.managementBrand,
+        logoUrl: cachedCatalog.logoUrl || '',
+        hotelName: cachedCatalog.hotelName || '',
+        tagline: cachedCatalog.tagline ?? THAVONE_HOTEL_INFO.tagline,
+        location: cachedCatalog.location ?? THAVONE_HOTEL_INFO.location,
+        phones: cachedCatalog.phones ?? THAVONE_HOTEL_INFO.phones,
+        email: cachedCatalog.email ?? THAVONE_HOTEL_INFO.email,
+        checkInTime: cachedCatalog.checkInTime ?? THAVONE_HOTEL_INFO.checkInTime,
+        checkOutTime: cachedCatalog.checkOutTime ?? THAVONE_HOTEL_INFO.checkOutTime,
+      };
+    }
+    return {
+      id: 'hotelProfile',
+      kind: 'hotelProfile',
+      brandName: THAVONE_HOTEL_INFO.managementBrand,
+      logoUrl: '',
+      hotelName: '',
+      tagline: THAVONE_HOTEL_INFO.tagline,
+      location: THAVONE_HOTEL_INFO.location,
+      phones: THAVONE_HOTEL_INFO.phones,
+      email: THAVONE_HOTEL_INFO.email,
+      checkInTime: THAVONE_HOTEL_INFO.checkInTime,
+      checkOutTime: THAVONE_HOTEL_INFO.checkOutTime,
+    };
   });
+  const [brandHydrated, setBrandHydrated] = useState<boolean>(() =>
+    Boolean(readCachedJson(CACHED_HOTEL_PROFILE_KEY) || readCachedJson(CACHED_PUBLIC_CATALOG_KEY)),
+  );
   const [loadedSettingIds, setLoadedSettingIds] = useState<string[]>([]);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -450,15 +509,56 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
       doc(db, 'publicCatalog', PUBLIC_CATALOG_DOC_ID),
       (snap) => {
         if (snap.exists()) {
-          setPublicCatalog({ id: snap.id, ...snap.data() } as PublicHotelCatalog);
+          const catalogData = { id: snap.id, ...snap.data() } as PublicHotelCatalog;
+          setPublicCatalog(catalogData);
+          writeCachedJson(CACHED_PUBLIC_CATALOG_KEY, catalogData);
+        } else {
+          setHotelProfile((prev) => (prev.hotelName ? prev : { ...prev, hotelName: THAVONE_HOTEL_INFO.hotelName }));
         }
+        setBrandHydrated(true);
       },
       () => {
-        // Fallback to static hotel defaults silently if not yet initialized
+        setHotelProfile((prev) => (prev.hotelName ? prev : { ...prev, hotelName: THAVONE_HOTEL_INFO.hotelName }));
+        setBrandHydrated(true);
       },
     );
     return () => unsubCatalog();
   }, []);
+
+  // Sync browser tab title & favicon with active custom brand/logo
+  useEffect(() => {
+    const activeBrand =
+      (hotelProfile.brandName || publicCatalog?.brandName || THAVONE_HOTEL_INFO.managementBrand).trim() ||
+      THAVONE_HOTEL_INFO.managementBrand;
+    const activeHotel = (hotelProfile.hotelName || publicCatalog?.hotelName || '').trim();
+    document.title =
+      activeHotel && activeHotel.toLowerCase() !== activeBrand.toLowerCase()
+        ? `${activeBrand} · ${activeHotel}`
+        : activeBrand;
+
+    const customLogo = (hotelProfile.logoUrl || publicCatalog?.logoUrl || '').trim();
+    if (customLogo) {
+      document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+        if (el.getAttribute('href') !== customLogo) {
+          el.setAttribute('href', customLogo);
+        }
+      });
+    } else {
+      document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]').forEach((el) => {
+        const target = el.getAttribute('type') === 'image/svg+xml' ? '/icon.svg' : '/favicon.ico';
+        if (el.getAttribute('href') !== target) {
+          el.setAttribute('href', target);
+        }
+      });
+    }
+  }, [
+    hotelProfile.brandName,
+    hotelProfile.hotelName,
+    hotelProfile.logoUrl,
+    publicCatalog?.brandName,
+    publicCatalog?.hotelName,
+    publicCatalog?.logoUrl,
+  ]);
 
   // Keep appSurface aligned with authentication state transitions
   useEffect(() => {
@@ -532,7 +632,7 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
                   uid: user.uid,
                   email: user.email || inv.email,
                   displayName: inv.displayName || user.displayName || emailLower,
-                  photoUrl: user.photoURL || '',
+                  photoUrl: inv.photoUrl || user.photoURL || '',
                   role: inv.role,
                   active: inv.active,
                   permissions: inv.permissions,
@@ -654,9 +754,11 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
                 repairWarnDays: Number(data.repairWarnDays ?? 3),
               });
             } else if (d.id === 'hotelProfile' || data.kind === 'hotelProfile') {
-              setHotelProfile({
+              const nextProfile: HotelProfileSetting = {
                 id: d.id,
                 kind: 'hotelProfile',
+                brandName: String(data.brandName || THAVONE_HOTEL_INFO.managementBrand),
+                logoUrl: String(data.logoUrl || ''),
                 hotelName: String(data.hotelName || THAVONE_HOTEL_INFO.hotelName),
                 tagline: String(data.tagline ?? THAVONE_HOTEL_INFO.tagline),
                 location: String(data.location ?? THAVONE_HOTEL_INFO.location),
@@ -664,9 +766,16 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
                 email: String(data.email ?? THAVONE_HOTEL_INFO.email),
                 checkInTime: String(data.checkInTime ?? THAVONE_HOTEL_INFO.checkInTime),
                 checkOutTime: String(data.checkOutTime ?? THAVONE_HOTEL_INFO.checkOutTime),
-              });
+              };
+              setHotelProfile(nextProfile);
+              writeCachedJson(CACHED_HOTEL_PROFILE_KEY, nextProfile);
+              setBrandHydrated(true);
             }
           });
+          if (!snap.docs.some((d) => d.id === 'hotelProfile' || d.data().kind === 'hotelProfile')) {
+            setHotelProfile((prev) => (prev.hotelName ? prev : { ...prev, hotelName: THAVONE_HOTEL_INFO.hotelName }));
+            setBrandHydrated(true);
+          }
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'settings'),
       ),
@@ -833,9 +942,15 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
       };
     });
 
+    if (!brandHydrated) return;
     const totalRooms = activeR.length;
     const vacantRooms = activeR.filter((r) => !findRoomContract(contracts, r.room, today)).length;
-    const nextHotelName = (hotelProfile.hotelName || THAVONE_HOTEL_INFO.hotelName).trim().slice(0, 150) || THAVONE_HOTEL_INFO.hotelName;
+    const nextBrandName =
+      (hotelProfile.brandName || THAVONE_HOTEL_INFO.managementBrand).trim().slice(0, 120) ||
+      THAVONE_HOTEL_INFO.managementBrand;
+    const nextLogoUrl = String(hotelProfile.logoUrl || '').trim().slice(0, 90000);
+    const nextHotelName =
+      (hotelProfile.hotelName || THAVONE_HOTEL_INFO.hotelName).trim().slice(0, 150) || THAVONE_HOTEL_INFO.hotelName;
     const nextTagline = String(hotelProfile.tagline ?? THAVONE_HOTEL_INFO.tagline).trim().slice(0, 500);
     const nextLocation = String(hotelProfile.location ?? THAVONE_HOTEL_INFO.location).trim().slice(0, 300);
     const nextPhones = String(hotelProfile.phones ?? THAVONE_HOTEL_INFO.phones).trim().slice(0, 120);
@@ -844,6 +959,8 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
     const nextCheckOut = String(hotelProfile.checkOutTime ?? THAVONE_HOTEL_INFO.checkOutTime).trim().slice(0, 40);
 
     const fingerprint = JSON.stringify({
+      brandName: nextBrandName,
+      logoUrl: nextLogoUrl,
       hotelName: nextHotelName,
       tagline: nextTagline,
       location: nextLocation,
@@ -857,6 +974,8 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
     });
     const existingFingerprint = publicCatalog
       ? JSON.stringify({
+          brandName: publicCatalog.brandName || THAVONE_HOTEL_INFO.managementBrand,
+          logoUrl: publicCatalog.logoUrl || '',
           hotelName: publicCatalog.hotelName || '',
           tagline: publicCatalog.tagline || '',
           location: publicCatalog.location || '',
@@ -876,6 +995,8 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
         const ref = doc(db, 'publicCatalog', PUBLIC_CATALOG_DOC_ID);
         const snap = await getDocFromServer(ref).catch(() => null);
         const payload = {
+          brandName: nextBrandName,
+          logoUrl: nextLogoUrl,
           hotelName: nextHotelName,
           tagline: nextTagline,
           location: nextLocation,
@@ -899,7 +1020,7 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
     }, 650);
 
     return () => clearTimeout(timer);
-  }, [accessStatus, firebaseUser, currentUser, rooms, contracts, tariffs.rentRate, hotelProfile, publicCatalog, hasPerm]);
+  }, [accessStatus, firebaseUser, currentUser, rooms, contracts, tariffs.rentRate, hotelProfile, publicCatalog, brandHydrated, hasPerm]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError('');
@@ -3222,6 +3343,7 @@ export function RentalProvider({ children }: { children: React.ReactNode }) {
     rentalRules,
     alertConfig,
     hotelProfile,
+    brandHydrated,
     loadedSettingIds,
     systemAlerts,
     toast,

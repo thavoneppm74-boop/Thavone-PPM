@@ -147,6 +147,7 @@ export function BillsView() {
   } = useRental();
 
   const [search, setSearch] = useState('');
+  const [roomFilter, setRoomFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all_time' | 'in_range' | 'unpaid' | 'draft' | 'issued' | 'closed'>('all_time');
 
   const formRef = useRef<HTMLFormElement>(null);
@@ -203,7 +204,13 @@ export function BillsView() {
   const [bulkMonth, setBulkMonth] = useState(monthNow());
   const [bulkSelectedRooms, setBulkSelectedRooms] = useState<string[]>([]);
 
-  const activeRooms = useMemo(() => rooms.filter((r) => !r.deleted), [rooms]);
+  const activeRooms = useMemo(
+    () =>
+      rooms
+        .filter((r) => !r.deleted)
+        .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })),
+    [rooms],
+  );
   const tenantMap = useMemo(() => {
     const m = new Map<string, (typeof tenants)[number]>();
     tenants.filter((t) => !t.deleted).forEach((t) => m.set(t.id, t));
@@ -274,6 +281,7 @@ export function BillsView() {
     return bills
       .filter((b) => !b.deleted)
       .filter((b) => {
+        if (roomFilter !== 'all' && normalizeRoomKey(b.room) !== normalizeRoomKey(roomFilter)) return false;
         const bd = (b.periodFrom || (b.month ? `${b.month}-01` : '')).slice(0, 10);
         if (statusFilter === 'in_range' && (bd < rangeFromDate || bd > rangeToDate)) return false;
         if (statusFilter === 'draft' && b.billStatus !== 'draft') return false;
@@ -295,7 +303,7 @@ export function BillsView() {
           (b.periodFrom || b.month || '').localeCompare(a.periodFrom || a.month || '') ||
           a.room.localeCompare(b.room, undefined, { numeric: true }),
       );
-  }, [bills, rangeFromDate, rangeToDate, statusFilter, search]);
+  }, [bills, rangeFromDate, rangeToDate, roomFilter, statusFilter, search]);
 
   const previewTotals = useMemo(
     () =>
@@ -1234,15 +1242,30 @@ export function BillsView() {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ຄົ້ນຫາຫ້ອງ, ຜູ້ເຊົ່າ..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
-          />
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ຄົ້ນຫາຫ້ອງ, ຜູ້ເຊົ່າ..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
+            />
+          </div>
+          <select
+            value={roomFilter}
+            onChange={(e) => setRoomFilter(e.target.value)}
+            aria-label="ເລືອກຫ້ອງ"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-600 cursor-pointer"
+          >
+            <option value="all">ທຸກຫ້ອງ</option>
+            {activeRooms.map((r) => (
+              <option key={r.id} value={r.room}>
+                ຫ້ອງ {r.room}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {[

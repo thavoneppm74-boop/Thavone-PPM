@@ -74,6 +74,7 @@ export function ContractsView() {
   const [bookingRoomDrafts, setBookingRoomDrafts] = useState<Record<string, string>>({});
 
   const [search, setSearch] = useState('');
+  const [roomFilter, setRoomFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'ended'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [terminateTarget, setTerminateTarget] = useState<ContractRecord | null>(null);
@@ -116,7 +117,13 @@ export function ContractsView() {
   const [retainedAmount, setRetainedAmount] = useState('0');
 
   const today = todayIso();
-  const activeRooms = useMemo(() => rooms.filter((r) => !r.deleted), [rooms]);
+  const activeRooms = useMemo(
+    () =>
+      rooms
+        .filter((r) => !r.deleted)
+        .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })),
+    [rooms],
+  );
   const activeTenants = useMemo(() => tenants.filter((t) => !t.deleted), [tenants]);
   const tenantMap = useMemo(() => {
     const m = new Map<string, TenantRecord>();
@@ -159,6 +166,9 @@ export function ContractsView() {
       .filter((b) => !b.deleted)
       .filter((b) => (bookingFilter === 'all' ? true : b.status === bookingFilter))
       .filter((b) => {
+        if (roomFilter !== 'all' && normalizeRoomKey(b.assignedRoom) !== normalizeRoomKey(roomFilter)) {
+          return false;
+        }
         if (!search.trim()) return true;
         const q = search.toLowerCase();
         return (
@@ -173,12 +183,13 @@ export function ContractsView() {
         if (a.status !== 'pending' && b.status === 'pending') return 1;
         return (b.checkIn || '').localeCompare(a.checkIn || '');
       });
-  }, [bookings, bookingFilter, search]);
+  }, [bookings, bookingFilter, roomFilter, search]);
 
   const filteredContracts = useMemo(() => {
     return contracts
       .filter((c) => !c.deleted)
       .filter((c) => {
+        if (roomFilter !== 'all' && normalizeRoomKey(c.room) !== normalizeRoomKey(roomFilter)) return false;
         if (statusFilter === 'active' && c.status !== 'active') return false;
         if (statusFilter === 'ended' && c.status === 'active') return false;
         if (search.trim()) {
@@ -205,7 +216,7 @@ export function ContractsView() {
         if (dateCmp !== 0) return dateCmp;
         return a.room.localeCompare(b.room, undefined, { numeric: true });
       });
-  }, [contracts, statusFilter, search]);
+  }, [contracts, roomFilter, statusFilter, search]);
 
   const moveOutCalc = useMemo(() => {
     return addMonthsAnchored(moveIn, Math.max(1, Number(durationMonths) || 1));
@@ -748,15 +759,30 @@ export function ContractsView() {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={contractsTab === 'contracts' ? 'ຄົ້ນຫາຫ້ອງ, ຜູ້ເຊົ່າ, ລະຫັດສັນຍາ...' : 'ຄົ້ນຫາຊື່ຜູ້ຈອງ, ເບີໂທ, ລະຫັດຈອງ...'}
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
-          />
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={contractsTab === 'contracts' ? 'ຄົ້ນຫາຫ້ອງ, ຜູ້ເຊົ່າ, ລະຫັດສັນຍາ...' : 'ຄົ້ນຫາຊື່ຜູ້ຈອງ, ເບີໂທ, ລະຫັດຈອງ...'}
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
+            />
+          </div>
+          <select
+            value={roomFilter}
+            onChange={(e) => setRoomFilter(e.target.value)}
+            aria-label="ເລືອກຫ້ອງ"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-600 cursor-pointer"
+          >
+            <option value="all">ທຸກຫ້ອງ</option>
+            {activeRooms.map((r) => (
+              <option key={r.id} value={r.room}>
+                ຫ້ອງ {r.room}
+              </option>
+            ))}
+          </select>
         </div>
         {contractsTab === 'contracts' ? (
           <div className="flex items-center gap-1.5">

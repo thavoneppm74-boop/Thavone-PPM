@@ -1,11 +1,24 @@
-import { ArrowLeft, Building2, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useRental } from '../context/RentalContext';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export function AuthGate() {
-  const { accessStatus, firebaseUser, authError, signInWithGoogle, logout, setAppSurface, hotelProfile, publicCatalog } =
-    useRental();
-  const displayHotelName = publicCatalog?.hotelName || hotelProfile.hotelName;
+  const {
+    accessStatus,
+    firebaseUser,
+    authError,
+    signInWithGoogle,
+    logout,
+    setAppSurface,
+    hotelProfile,
+    publicCatalog,
+    brandHydrated,
+  } = useRental();
+  const brandTitle =
+    (hotelProfile.brandName || publicCatalog?.brandName || 'Rooms Rental Manage').trim() || 'Rooms Rental Manage';
+  const brandLogo = (hotelProfile.logoUrl || publicCatalog?.logoUrl || '').trim() || '/pwa-192x192.png';
+  const rawHotelName = (publicCatalog?.hotelName || hotelProfile.hotelName || '').trim();
+  const displayHotelName = brandHydrated && rawHotelName && rawHotelName !== brandTitle ? rawHotelName : '';
 
   if (accessStatus === 'loading') {
     return (
@@ -13,7 +26,10 @@ export function AuthGate() {
         <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-sm w-full text-center">
           <div className="w-10 h-10 rounded-full border-2 border-teal-700 border-t-transparent animate-spin mx-auto mb-4" />
           <p className="text-sm font-semibold text-slate-800">ກຳລັງກວດສອບສິດການເຂົ້າໃຊ້...</p>
-          <p className="text-xs text-slate-500 mt-1">Rooms Rental Management · {displayHotelName}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {brandTitle}
+            {displayHotelName ? ` · ${displayHotelName}` : ''}
+          </p>
         </div>
       </div>
     );
@@ -52,7 +68,7 @@ export function AuthGate() {
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              ກັບໄປໜ້າເວັບໄຊທ໌ {displayHotelName}
+              ກັບໄປໜ້າເວັບໄຊທ໌ {displayHotelName || brandTitle}
             </button>
           </div>
         </div>
@@ -64,12 +80,16 @@ export function AuthGate() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
       <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-lg font-extrabold text-slate-900">Rooms Rental Management</h1>
-            <p className="text-xs text-slate-500">{displayHotelName} · ລະບົບບໍລິຫານພະນັກງານ</p>
+          <img
+            src={brandLogo}
+            alt={brandTitle}
+            className="w-11 h-11 rounded-xl border border-slate-200 object-cover shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold text-slate-900 truncate">{brandTitle}</h1>
+            <p className="text-xs text-slate-500 truncate">
+              {displayHotelName ? `${displayHotelName} · ` : ''}ລະບົບບໍລິຫານພະນັກງານ
+            </p>
           </div>
         </div>
 

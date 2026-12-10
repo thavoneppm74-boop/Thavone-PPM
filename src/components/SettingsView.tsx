@@ -20,7 +20,7 @@ import {
 } from '../constants/laos';
 import { useRental } from '../context/RentalContext';
 import type { ActionKey, ModuleKey, PermissionMatrix, RoleName, StaffInvite, UserProfile } from '../types/rental';
-import { emailToInviteId } from '../utils/rentalMath';
+import { emailToInviteId, compressImageToDataUrl } from '../utils/rentalMath';
 import { DraggableModal } from './DraggableModal';
 import { FormattedNumberInput } from './FormattedNumberInput';
 
@@ -67,7 +67,9 @@ export function SettingsView() {
   const [overdueWarnDays, setOverdueWarnDays] = useState(String(alertConfig.overdueWarnDays));
   const [repairWarnDays, setRepairWarnDays] = useState(String(alertConfig.repairWarnDays));
 
-  // Hotel / Property profile state
+  // Hotel / Property profile & custom brand state
+  const [brandName, setBrandName] = useState(hotelProfile.brandName || THAVONE_HOTEL_INFO.managementBrand);
+  const [logoUrl, setLogoUrl] = useState(hotelProfile.logoUrl || '');
   const [hotelName, setHotelName] = useState(hotelProfile.hotelName);
   const [hotelTagline, setHotelTagline] = useState(hotelProfile.tagline);
   const [hotelPhones, setHotelPhones] = useState(hotelProfile.phones);
@@ -94,6 +96,8 @@ export function SettingsView() {
   }, [alertConfig]);
 
   useEffect(() => {
+    setBrandName(hotelProfile.brandName || THAVONE_HOTEL_INFO.managementBrand);
+    setLogoUrl(hotelProfile.logoUrl || '');
     setHotelName(hotelProfile.hotelName);
     setHotelTagline(hotelProfile.tagline);
     setHotelPhones(hotelProfile.phones);
@@ -109,6 +113,7 @@ export function SettingsView() {
   const [editingInvite, setEditingInvite] = useState<StaffInvite | null>(null);
   const [uEmail, setUEmail] = useState('');
   const [uName, setUName] = useState('');
+  const [uPhotoUrl, setUPhotoUrl] = useState('');
   const [uRole, setURole] = useState<RoleName>('Staff');
   const [uActive, setUActive] = useState(true);
   const [uPerms, setUPerms] = useState<PermissionMatrix>(buildDefaultPermissions('Staff'));
@@ -169,12 +174,16 @@ export function SettingsView() {
       !loadedSettingIds.includes('alertConfig'),
     );
 
+    const safeBrandName = brandName.trim().slice(0, 120) || THAVONE_HOTEL_INFO.managementBrand;
+    const safeLogoUrl = logoUrl.trim().slice(0, 90000);
     const safeHotelName = hotelName.trim().slice(0, 150) || THAVONE_HOTEL_INFO.hotelName;
     await upsertDoc(
       'settings',
       'hotelProfile',
       {
         kind: 'hotelProfile',
+        brandName: safeBrandName,
+        logoUrl: safeLogoUrl,
         hotelName: safeHotelName,
         tagline: hotelTagline.trim().slice(0, 500),
         location: hotelLocation.trim().slice(0, 300),
@@ -185,7 +194,7 @@ export function SettingsView() {
         updatedByUid: firebaseUser.uid,
       },
       !loadedSettingIds.includes('hotelProfile'),
-      { module: 'settings', action: 'update_hotel_profile', summary: `ອັບເດດຂໍ້ມູນທີ່ພັກ: ${safeHotelName}` },
+      { module: 'settings', action: 'update_hotel_profile', summary: `ອັບເດດຂໍ້ມູນແບຣນ & ທີ່ພັກ: ${safeBrandName} / ${safeHotelName}` },
     );
 
     if (syncAllRooms) {
@@ -198,11 +207,44 @@ export function SettingsView() {
     toast('ບັນທຶກການຕັ້ງຄ່າລະບົບແລ້ວ', 'success');
   };
 
+  const handleLogoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      if (file.type === 'image/svg+xml' && file.size <= 35000) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string' && reader.result.length <= 85000) {
+            setLogoUrl(reader.result);
+          } else {
+            toast('ຂະໜາດໄຟລ໌ໂລໂກ້ໃຫຍ່ເກີນໄປ', 'error');
+          }
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+      const compressed = await compressImageToDataUrl(file, 256, 40000);
+      setLogoUrl(compressed);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'ອັບໂຫຼດໂລໂກ້ບໍ່ສຳເລັດ', 'error');
+    }
+  };
+
+  const handleStaffPhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageToDataUrl(file, 240, 28000);
+      setUPhotoUrl(compressed);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'ອັບໂຫຼດຮູບພະນັກງານບໍ່ສຳເລັດ', 'error');
+    }
+  };
+
   const openNewInvite = () => {
     setEditingUser(null);
     setEditingInvite(null);
     setUEmail('');
     setUName('');
+    setUPhotoUrl('');
     setURole('Staff');
     setUActive(true);
     setUPerms(buildDefaultPermissions('Staff'));
@@ -214,6 +256,7 @@ export function SettingsView() {
     setEditingInvite(null);
     setUEmail(u.email);
     setUName(u.displayName);
+    setUPhotoUrl(u.photoUrl || '');
     setURole(u.role);
     setUActive(u.active);
     setUPerms(u.permissions || buildDefaultPermissions(u.role));
@@ -225,6 +268,7 @@ export function SettingsView() {
     setEditingInvite(inv);
     setUEmail(inv.email);
     setUName(inv.displayName);
+    setUPhotoUrl(inv.photoUrl || '');
     setURole(inv.role);
     setUActive(inv.active);
     setUPerms(inv.permissions || buildDefaultPermissions(inv.role));
@@ -249,6 +293,7 @@ export function SettingsView() {
       toast('ກະລຸນາປ້ອນອີເມວ ແລະ ຊື່ຜູ້ໃຊ້', 'error');
       return;
     }
+    const safePhoto = uPhotoUrl.trim().slice(0, 90000);
 
     if (editingUser) {
       await patchDoc(
@@ -256,6 +301,7 @@ export function SettingsView() {
         editingUser.id,
         {
           displayName: uName.trim(),
+          photoUrl: safePhoto,
           role: uRole,
           active: uActive,
           permissions: uPerms,
@@ -268,6 +314,7 @@ export function SettingsView() {
       if (matchingInv) {
         await patchDoc('invites', invId, {
           displayName: uName.trim(),
+          photoUrl: safePhoto,
           role: uRole,
           active: uActive,
           permissions: uPerms,
@@ -282,6 +329,7 @@ export function SettingsView() {
         {
           email: cleanedEmail,
           displayName: uName.trim(),
+          photoUrl: safePhoto,
           role: uRole,
           active: uActive,
           permissions: uPerms,
@@ -442,6 +490,8 @@ export function SettingsView() {
                 <button
                   type="button"
                   onClick={() => {
+                    setBrandName(THAVONE_HOTEL_INFO.managementBrand);
+                    setLogoUrl('');
                     setHotelName(THAVONE_HOTEL_INFO.hotelName);
                     setHotelTagline(THAVONE_HOTEL_INFO.tagline);
                     setHotelPhones(THAVONE_HOTEL_INFO.phones);
@@ -455,6 +505,62 @@ export function SettingsView() {
                   ຄືນຄ່າເລີ່ມຕົ້ນ
                 </button>
               )}
+            </div>
+
+            {/* Custom Brand Header & Logo Picker */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="flex items-center gap-3.5 shrink-0">
+                <img
+                  src={logoUrl.trim() || '/pwa-192x192.png'}
+                  alt={brandName || 'Logo'}
+                  className="w-16 h-16 rounded-xl border border-slate-200 bg-white object-cover shrink-0"
+                />
+                {hasPerm('settings', 'edit') && (
+                  <div className="space-y-1.5">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      ປ່ຽນໂລໂກ້ເອງ
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          handleLogoUpload(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {logoUrl && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setLogoUrl('')}
+                          className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                        >
+                          ໃຊ້ໂລໂກ້ເລີ່ມຕົ້ນ
+                        </button>
+                      </div>
+                    )}
+                    <p className="text-[11px] text-slate-500">ຮອງຮັບ PNG, JPG, SVG (ສະແດງໃນແຖບຂ້າງ, ເວັບ ແລະ ໃບບິນ)</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ຊື່ຫົວຂໍ້ລະບົບ / ແບຣນ (ປ່ຽນຊື່ Rooms Rental Manage) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  disabled={!hasPerm('settings', 'edit')}
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder="Rooms Rental Manage"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-900 disabled:bg-slate-50"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -705,7 +811,18 @@ export function SettingsView() {
                 <tbody className="divide-y divide-slate-100">
                   {usersList.map((u) => (
                     <tr key={u.id}>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">{u.displayName}</td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[11px] font-bold shrink-0 overflow-hidden border border-slate-200">
+                            {u.photoUrl ? (
+                              <img src={u.photoUrl} alt={u.displayName} className="w-full h-full object-cover" />
+                            ) : (
+                              (u.displayName || 'U').slice(0, 2).toUpperCase()
+                            )}
+                          </div>
+                          <span>{u.displayName}</span>
+                        </div>
+                      </td>
                       <td className="py-2.5 px-3 font-mono-num text-slate-600">{u.email}</td>
                       <td className="py-2.5 px-3 font-semibold text-teal-800">{ROLE_LABELS[u.role]}</td>
                       <td className="py-2.5 px-3">
@@ -734,7 +851,18 @@ export function SettingsView() {
                     .filter((inv) => !usersList.some((u) => u.email.toLowerCase() === inv.email.toLowerCase()))
                     .map((inv) => (
                       <tr key={inv.id} className="bg-amber-50/30">
-                        <td className="py-2.5 px-3 font-semibold text-slate-900">{inv.displayName}</td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-[11px] font-bold shrink-0 overflow-hidden border border-amber-200">
+                              {inv.photoUrl ? (
+                                <img src={inv.photoUrl} alt={inv.displayName} className="w-full h-full object-cover" />
+                              ) : (
+                                (inv.displayName || 'U').slice(0, 2).toUpperCase()
+                              )}
+                            </div>
+                            <span>{inv.displayName}</span>
+                          </div>
+                        </td>
                         <td className="py-2.5 px-3 font-mono-num text-slate-600">{inv.email}</td>
                         <td className="py-2.5 px-3 font-semibold text-slate-700">{ROLE_LABELS[inv.role]}</td>
                         <td className="py-2.5 px-3">
@@ -899,6 +1027,44 @@ export function SettingsView() {
           title={editingUser ? `ແກ້ໄຂສິດ: ${editingUser.email}` : 'ກຳນົດສິດຜູ້ໃຊ້ງານໃໝ່'}
         >
             <form onSubmit={handleSaveUserOrInvite} className="space-y-4">
+              {/* Staff Profile Photo */}
+              <div className="flex items-center gap-4 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+                <div className="w-14 h-14 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold shrink-0 overflow-hidden border border-slate-300">
+                  {uPhotoUrl ? (
+                    <img src={uPhotoUrl} alt={uName || 'Staff'} className="w-full h-full object-cover" />
+                  ) : (
+                    (uName || uEmail || 'U').slice(0, 2).toUpperCase()
+                  )}
+                </div>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <p className="text-xs font-bold text-slate-800">ຮູບພະນັກງານ / ຜູ້ນຳໃຊ້ສິດ</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      {uPhotoUrl ? 'ປ່ຽນຮູບພະນັກງານ' : 'ອັບໂຫຼດຮູບພະນັກງານ'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          handleStaffPhotoUpload(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {uPhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setUPhotoUrl('')}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        ລຶບຮູບ
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">ອີເມວ Google *</label>

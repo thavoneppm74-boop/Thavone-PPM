@@ -42,6 +42,7 @@ export function RepairsView() {
   } = useRental();
 
   const [search, setSearch] = useState('');
+  const [roomFilter, setRoomFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'reported' | 'in_progress' | 'completed'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRepair, setEditingRepair] = useState<RepairRecord | null>(null);
@@ -64,7 +65,13 @@ export function RepairsView() {
   const [recordTenantReceipt, setRecordTenantReceipt] = useState(false);
   const [lightboxImg, setLightboxImg] = useState<{ title: string; src?: string; tenant?: TenantRecord; roomLabel?: string } | null>(null);
 
-  const activeRooms = useMemo(() => rooms.filter((r) => !r.deleted), [rooms]);
+  const activeRooms = useMemo(
+    () =>
+      rooms
+        .filter((r) => !r.deleted)
+        .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })),
+    [rooms],
+  );
   const tenantMap = useMemo(() => {
     const m = new Map<string, TenantRecord>();
     tenants.filter((t) => !t.deleted).forEach((t) => m.set(t.id, t));
@@ -75,6 +82,11 @@ export function RepairsView() {
     return repairs
       .filter((r) => !r.deleted)
       .filter((r) => {
+        if (roomFilter === BUILDING_COMMON_ROOM_ID) {
+          if (r.roomId !== BUILDING_COMMON_ROOM_ID && r.room !== BUILDING_COMMON_ROOM_LABEL) return false;
+        } else if (roomFilter !== 'all') {
+          if (normalizeRoomKey(r.room) !== normalizeRoomKey(roomFilter)) return false;
+        }
         if (statusFilter !== 'all' && r.status !== statusFilter) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
@@ -88,7 +100,7 @@ export function RepairsView() {
         return true;
       })
       .sort((a, b) => b.reportedAt.localeCompare(a.reportedAt));
-  }, [repairs, statusFilter, search]);
+  }, [repairs, roomFilter, statusFilter, search]);
 
   useEffect(() => {
     if (!repairPreset) return;
@@ -287,15 +299,31 @@ export function RepairsView() {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ຄົ້ນຫາຫ້ອງ, ອຸປະກອນ, ຊ່າງ..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
-          />
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ຄົ້ນຫາຫ້ອງ, ອຸປະກອນ, ຊ່າງ..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-600"
+            />
+          </div>
+          <select
+            value={roomFilter}
+            onChange={(e) => setRoomFilter(e.target.value)}
+            aria-label="ເລືອກຫ້ອງ"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-600 cursor-pointer"
+          >
+            <option value="all">ທຸກຫ້ອງ</option>
+            <option value={BUILDING_COMMON_ROOM_ID}>{BUILDING_COMMON_ROOM_LABEL}</option>
+            {activeRooms.map((r) => (
+              <option key={r.id} value={r.room}>
+                ຫ້ອງ {r.room}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {[
